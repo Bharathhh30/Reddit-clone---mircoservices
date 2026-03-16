@@ -1,14 +1,11 @@
-from sqlalchemy import Column, Integer, String, Booleand, Enum as SAEnum, DateTime
+from sqlalchemy import Column, Integer, String, Boolean, Enum as SAEnum, DateTime
 import enum
+from app.core.enums import UserRole
 from app.database import Base
 from sqlalchemy.sql import func
 
 
 
-class UserRole(str, enum.Enum):
-    ADMIN = "admin"
-    MODERATOR = "moderator"
-    MEMBER = "member"
 
 class User(Base):
     __tablename__ = "users"
