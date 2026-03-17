@@ -1,7 +1,7 @@
 from sqlalchemy import Column, Integer, String, Boolean, Enum as SAEnum, DateTime
 import enum
-from app.core.enums import UserRole
-from app.database import Base
+from src.core.enums import UserRole
+from src.database import Base
 from sqlalchemy.sql import func
 
 

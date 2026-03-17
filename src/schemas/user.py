@@ -2,7 +2,7 @@ from typing import Optional
 from datetime import datetime
 from pydantic import BaseModel
 
-from app.core.enums import UserRole
+from src.core.enums import UserRole
 
 
 class UserCreate(BaseModel):

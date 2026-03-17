@@ -1,10 +1,10 @@
 from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.security import hash_password
-from app.models.user import User
-from app.repositories.user import UserRepository
-from app.schemas.user import UserCreate, UserUpdate
+from src.core.security import hash_password
+from src.models.user import User
+from src.repositories.user import UserRepository
+from src.schemas.user import UserCreate, UserUpdate
 
 class UserService:
     def __init__(self, session: AsyncSession):
