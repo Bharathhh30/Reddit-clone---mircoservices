@@ -9,7 +9,7 @@ class UserRepository:
     def __init__(self, db: AsyncSession):
         self.db = db
 
-    async def get_by_id(self, user_id: int) -> Optional[User]:
+    async def get_by_id(self, user_id: str) -> Optional[User]:
         result = await self.db.execute(select(User).where(User.id == user_id))
         return result.scalar_one_or_none()
 
@@ -22,7 +22,7 @@ class UserRepository:
         result = await self.db.execute(select(User).where(User.username == username))
         return result.scalar_one_or_none()
 
-    async def update_user(self, user_id:int, update: UserUpdate) -> Optional[User]:
+    async def update_user(self, user_id:str, update: UserUpdate) -> Optional[User]:
         result = await self.db.execute(select(User).where(User.id == user_id))
         user = result.scalar_one_or_none()
         if not user:
@@ -37,7 +37,7 @@ class UserRepository:
         await self.db.refresh(user)
         return user
 
-    async def delete_user(self, user_id: int):
+    async def delete_user(self, user_id: str):
         result = await self.db.execute(select(User).where(User.id == user_id))
         user = result.scalar_one_or_none()
         if not user:

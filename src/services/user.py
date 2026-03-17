@@ -11,7 +11,7 @@ class UserService:
         self.session = session
         self.user_repo = UserRepository(session)
 
-    async def get_by_id(self, user_id: int) -> User:
+    async def get_by_id(self, user_id: str) -> User:
         user_id_check = await self.user_repo.get_by_id(user_id)
         if not user_id_check:
             raise HTTPException(status_code=404, detail="id not found")
@@ -45,7 +45,7 @@ class UserService:
         result = await self.user_repo.create_user(user, hashed_password)
         return result
     
-    async def update_user(self, user_id:int, update: UserUpdate) -> User:
+    async def update_user(self, user_id:str, update: UserUpdate) -> User:
         user = await self.get_by_id(user_id)
 
         if update.password:
@@ -54,7 +54,7 @@ class UserService:
         return await self.user_repo.update_user(user_id, update)
 
 
-    async def delete_user(self, user_id: int) -> bool:
+    async def delete_user(self, user_id: str) -> bool:
         await self.get_by_id(user_id)
         return await self.user_repo.delete_user(user_id)
 

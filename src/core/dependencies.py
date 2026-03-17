@@ -24,7 +24,7 @@ async def get_current_user(db: db_dependency, token: Annotated[str, Depends(oaut
     try:
         payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
         username: str = payload.get('username')
-        user_id: int = int(payload.get('sub')) 
+        user_id: int = payload.get('sub')
         role: str = payload.get('role')
 
         

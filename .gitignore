@@ -15,3 +15,4 @@ wheels/
 *.pyc
 *.db
 .pytest_cache/
+alembic.ini
