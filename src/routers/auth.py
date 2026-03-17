@@ -1,12 +1,12 @@
 from typing import Annotated
 from sqlalchemy.ext.asyncio import AsyncSession
 from fastapi import APIRouter, Depends, HTTPException
-
+from fastapi.security import OAuth2PasswordRequestForm
 from src.core.security import create_access_token, verify_password
 from src.database import get_db
-from src.schemas.user import UserCreate, UserLogin, UserResponse
+from src.schemas.user import UserCreate, UserResponse
 from src.services.user import UserService
-
+from src.core.dependencies import get_current_user, db_dependency, current_user_dependency
 
 router = APIRouter(
     prefix='/auth',
@@ -14,23 +14,21 @@ router = APIRouter(
 )
 
 
-db_dependency = Annotated[AsyncSession, Depends(get_db)]
 
-@router.get("/test")
-async def test():
-    return {"message": "auth router works"}
+@router.get("/me", response_model=UserResponse)
+async def test(current_user: current_user_dependency):
+    return current_user
 
 @router.post("/register",response_model=UserResponse, status_code=201)
 async def register(db: db_dependency,user_data: UserCreate):
     service = UserService(db)
-    await service.create_user(user_data)
-
+    return await service.create_user(user_data)
 
 
 @router.post("/login", status_code=200)
-async def login(db: db_dependency,login_data: UserLogin):
+async def login(db: db_dependency, login_data: Annotated[OAuth2PasswordRequestForm, Depends()]):
     service = UserService(db)
-    user = await service.user_repo.get_by_email(login_data.email)
+    user = await service.user_repo.get_by_username(login_data.username)
     
     if not user or not verify_password(login_data.password,user.hashed_password):
         raise HTTPException(status_code=401, detail="Invalid Credentials")

@@ -1,0 +1,42 @@
+
+
+
+
+from sqlalchemy.ext.asyncio import AsyncSession
+from typing import Annotated
+from src.core.config import settings
+from fastapi import Depends, HTTPException
+from fastapi.security import OAuth2PasswordBearer
+from jose import JWTError, jwt
+
+from src.database import get_db
+from src.models.user import User
+from src.services.user import UserService
+
+
+
+oauth2_bearer = OAuth2PasswordBearer(tokenUrl="auth/login")
+
+db_dependency = Annotated[AsyncSession, Depends(get_db)]
+
+
+async def get_current_user(db: db_dependency, token: Annotated[str, Depends(oauth2_bearer)]):
+    try:
+        payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
+        username: str = payload.get('username')
+        user_id: int = int(payload.get('sub')) 
+        role: str = payload.get('role')
+
+        
+
+        if username is None or user_id is None:
+            raise HTTPException(status_code=401,detail='Could not validate user')
+
+        service = UserService(db)  
+        return await service.get_by_id(user_id)
+    except JWTError:
+        raise HTTPException(status_code=401,
+                            detail='could not validate user.')
+    
+
+current_user_dependency = Annotated[User, Depends(get_current_user)]

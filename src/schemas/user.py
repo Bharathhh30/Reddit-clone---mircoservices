@@ -15,7 +15,7 @@ class UserCreate(BaseModel):
 
 
 class UserLogin(BaseModel):
-    email: str
+    username: str
     password: str
 
 class UserResponse(BaseModel):
@@ -39,7 +39,6 @@ class UserUpdate(BaseModel):
     about: Optional[str] = None
     password: Optional[str] = None
     avatar_url: Optional[str] = None
-    # do we allow to update username and email ?
 
     class Config:
         from_attributes = True
