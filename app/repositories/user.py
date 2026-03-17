@@ -1,29 +1,30 @@
-
-
-
 from typing import List, Optional
-
-from sqlalchemy.orm import Session
-
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.user import User
 from app.schemas.user import UserCreate, UserUpdate
 
 
 class UserRepository:
-    def __init__(self, db: Session):
+    def __init__(self, db: AsyncSession):
         self.db = db
 
-    def get_by_id(self, user_id: int) -> Optional[User]:
-        return self.db.query(User).filter(User.id == user_id).first()
+    async def get_by_id(self, user_id: int) -> Optional[User]:
+        result = await self.db.execute(select(User).where(User.id == user_id))
+        return result.scalar_one_or_none()
 
-    def get_by_email(self, email: str) -> Optional[User]:
-        return self.db.query(User).filter(User.email == email).first()
+    async def get_by_email(self, email: str) -> Optional[User]:
+        result = await self.db.execute(select(User).where(User.email == email))
+        return result.scalar_one_or_none()
+        
 
-    def get_by_username(self, username: str) -> Optional[User]:
-        return self.db.query(User).filter(User.username == username).first()
+    async def get_by_username(self, username: str) -> Optional[User]:
+        result = await self.db.execute(select(User).where(User.username == username))
+        return result.scalar_one_or_none()
 
-    def update_user(self, user_id:int, update: UserUpdate) -> Optional[User]:
-        user = self.db.query(User).filter(User.id == user_id).first()
+    async def update_user(self, user_id:int, update: UserUpdate) -> Optional[User]:
+        result = await self.db.execute(select(User).where(User.id == user_id))
+        user = result.scalar_one_or_none()
         if not user:
             return None
 
@@ -32,23 +33,25 @@ class UserRepository:
         for field, value in update_data.items():
             setattr(user, field, value)
 
-        self.db.commit()
-        self.db.refresh(user)
+        await self.db.commit()
+        await self.db.refresh(user)
         return user
 
-    def delete_user(self, user_id: int):
-        user = self.db.query(User).filter(User.id == user_id).first()
+    async def delete_user(self, user_id: int):
+        result = await self.db.execute(select(User).where(User.id == user_id))
+        user = result.scalar_one_or_none()
         if not user:
             return False
         
         self.db.delete(user)
-        self.db.commit()
+        await self.db.commit()
         return True
 
-    def get_all_users(self) -> List[User]:
-        return self.db.query(User).all()
+    async def get_all_users(self) -> List[User]:
+        result = await self.db.execute(select(User))
+        return result.scalars().all()
 
-    def create_user(self, user: UserCreate, hashed_password: str) -> User:
+    async def create_user(self, user: UserCreate, hashed_password: str) -> User:
         user_model = User(
             username = user.username,
             name = user.name,
@@ -57,6 +60,6 @@ class UserRepository:
 
         )
         self.db.add(user_model)
-        self.db.commit()
-        self.db.refresh(user_model)
+        await self.db.commit()
+        await self.db.refresh(user_model)
         return user_model
