@@ -56,6 +56,14 @@ class CommunityService:
             raise HTTPException(status_code=404, detail="community not found")
         if role_check.role != CommunityRole.CREATOR:
             raise HTTPException(status_code=403, detail="only creator can update the community")
+        
+        if update.title:
+            new_slug = generate_slug(update.title)
+            slug_check = await self.repo.get_by_slug(new_slug)
+            if slug_check and slug_check.id != community_id:
+                raise HTTPException(status_code=400, detail="Title already Taken")
+            update.slug = new_slug
+
         return await self.repo.update_community(community_id, update)
 
     async def delete_community(self, community_id: str, current_user_id: str):

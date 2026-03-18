@@ -62,6 +62,6 @@ class CommunityRepository:
         if not community:
             return False
         
-        self.db.delete(community)
+        await self.db.delete(community)
         await self.db.commit()
         return True

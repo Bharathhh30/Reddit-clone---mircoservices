@@ -50,7 +50,7 @@ class CommunityMemberRepository:
         if not member:
             return False
         
-        self.db.delete(member)
+        await self.db.delete(member)
         await self.db.commit()
         return True
     

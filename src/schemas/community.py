@@ -17,6 +17,7 @@ class CommunityCreate(BaseModel):
 
 class CommunityUpdate(BaseModel):
     title: Optional[str] = None
+    slug : Optional[str] = None
     description: Optional[str] = None
     rules: Optional[str] = None
     avatar_url: Optional[str] = None

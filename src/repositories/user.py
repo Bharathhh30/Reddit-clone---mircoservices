@@ -43,7 +43,7 @@ class UserRepository:
         if not user:
             return False
         
-        self.db.delete(user)
+        await self.db.delete(user)
         await self.db.commit()
         return True
 
