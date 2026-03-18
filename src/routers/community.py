@@ -33,15 +33,15 @@ async def update_community(user: current_user_dependency, service: community_ser
 async def delete_community(user: current_user_dependency, service: community_service_dependency, community_id: str):
     return await service.delete_community(community_id, user.id)
 
-@router.post("/{community_id}/join",response_model= CommunityMemberResponse, status_code=200)
+@router.post("/{community_id}/join",response_model= CommunityResponse, status_code=200)
 async def join_community(user: current_user_dependency, service: community_service_dependency, community_id: str):
     return await service.join_community(community_id, user.id)
 
-@router.delete("/{community_id}/leave", status_code=200)
+@router.delete("/{community_id}/leave", response_model=CommunityResponse, status_code=200)
 async def leave_community(user: current_user_dependency, service: community_service_dependency, community_id: str):
     return await service.leave_community(community_id, user.id)
 
 @router.get("/{community_id}/members", response_model= List[CommunityMemberResponse], status_code=200)
-async def get_all_members(user: current_user_dependency, service: community_service_dependency, community_id: str):
-    return await service.get_all_community_members(community_id)
+async def get_all_members(user: current_user_dependency , service: community_service_dependency, community_id: str):
+    return await service.get_all_community_members(community_id, user.id)
 

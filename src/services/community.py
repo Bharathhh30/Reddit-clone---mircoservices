@@ -1,7 +1,7 @@
 from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.core.enums import CommunityRole
+from src.core.enums import CommunityRole, CommunityType
 from src.core.utils import generate_slug
 from src.repositories.community import CommunityRepository
 from src.repositories.community_member import CommunityMemberRepository
@@ -46,14 +46,23 @@ class CommunityService:
         all_communities = await self.repo.get_all()
         return all_communities
     
-    async def get_all_community_members(self, community_id: str):
-        all_community_members = await self.member_repo.get_all_members(community_id)
-        return all_community_members
+    async def get_all_community_members(self, community_id: str, requesting_user_id: str = None):
+        community = await self.repo.get_by_id(community_id)
+        if not community:
+            raise HTTPException(status_code=404, detail="community not found")
+        
+
+        if community.community_type == CommunityType.PRIVATE:
+            member = await self.member_repo.get_member(requesting_user_id, community_id)
+            if not member:
+                raise HTTPException(status_code=403, detail="Not a member of this community")
+        
+        return await self.member_repo.get_all_members(community_id)
 
     async def update_community(self, community_id: str, update: CommunityUpdate, current_user_id: str):
         role_check = await self.member_repo.get_member(current_user_id, community_id)
         if not role_check:
-            raise HTTPException(status_code=404, detail="community not found")
+            raise HTTPException(status_code=404, detail="not part of community so cant update")
         if role_check.role != CommunityRole.CREATOR:
             raise HTTPException(status_code=403, detail="only creator can update the community")
         
