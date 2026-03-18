@@ -3,7 +3,7 @@ from typing import Optional
 
 from pydantic import BaseModel
 
-from src.core.enums import CommunityType
+from src.core.enums import CommunityRole, CommunityType
 
 
 class CommunityCreate(BaseModel):
@@ -44,4 +44,12 @@ class CommunityResponse(BaseModel):
     class Config:
         from_attributes = True
 
+class CommunityMemberResponse(BaseModel):
+    id: str
+    user_id: str
+    community_id: str
+    role: CommunityRole
+    joined_at: datetime
 
+    class Config:
+        from_attributes = True

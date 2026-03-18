@@ -2,6 +2,7 @@ from fastapi import FastAPI
 from src.database import Base,engine
 from contextlib import asynccontextmanager
 from src.routers.auth import router as auth_router
+from src.routers.community import router as community_router
 
 
 
@@ -11,6 +12,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Reddit Clone API", lifespan=lifespan)
 app.include_router(auth_router)
+app.include_router(community_router)
 @app.get("/")
 async def welcome():
     return {"message": "welcome to reddit clone"}

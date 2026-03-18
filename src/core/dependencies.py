@@ -11,6 +11,7 @@ from jose import JWTError, jwt
 
 from src.database import get_db
 from src.models.user import User
+from src.services.community import CommunityService
 from src.services.user import UserService
 
 
@@ -40,3 +41,8 @@ async def get_current_user(db: db_dependency, token: Annotated[str, Depends(oaut
     
 
 current_user_dependency = Annotated[User, Depends(get_current_user)]
+
+async def get_community_service(db: db_dependency) -> CommunityService:
+    return CommunityService(db)
+
+community_service_dependency = Annotated[CommunityService, Depends(get_community_service)]

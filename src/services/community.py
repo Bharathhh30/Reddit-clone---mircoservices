@@ -36,6 +36,10 @@ class CommunityService:
         
         create_community_model = await self.repo.create_community(community, creator_id, slug)
         await self.member_repo.add_member(creator_id, create_community_model.id, role=CommunityRole.CREATOR)
+
+        create_community_model.member_count = 1
+        await self.db.commit()
+        await self.db.refresh(create_community_model)
         return create_community_model
 
     async def get_all(self):
@@ -64,23 +68,39 @@ class CommunityService:
         return await self.repo.delete_community(community_id)
 
     async def join_community(self, community_id: str, user_id: str):
-        community_id_check = await self.repo.get_by_id(community_id)
-        if not community_id_check:
+        community = await self.repo.get_by_id(community_id)
+        if not community:
             raise HTTPException(status_code=404, detail="community not found")
         
         member_check = await self.member_repo.get_member(user_id, community_id)
         if member_check:
             raise HTTPException(status_code=400, detail="user already part of community")
         
-        return await self.member_repo.add_member(user_id, community_id, role=CommunityRole.MEMBER)
+        await self.member_repo.add_member(user_id, community_id, role=CommunityRole.MEMBER)
+
+        community.member_count += 1
+        await self.db.commit()
+        await self.db.refresh(community)
+
+        return community
 
     async def leave_community(self, community_id: str, user_id: str):
-        community_id_check = await self.repo.get_by_id(community_id)
-        if not community_id_check:
+        community = await self.repo.get_by_id(community_id)
+        if not community:
             raise HTTPException(status_code=404, detail="community not found")
         
         member_check = await self.member_repo.get_member(user_id, community_id)
         if not member_check:
             raise HTTPException(status_code=400, detail="user not part of community")
         
-        return await self.member_repo.delete_member(user_id, community_id)
+        if community.creator_id == user_id:
+            raise HTTPException(status_code=400, detail="Creator cannot leave. Transfer ownership or delete community.")
+        
+        await self.member_repo.delete_member(user_id, community_id)
+
+    
+        community.member_count -= 1
+        await self.db.commit()
+        await self.db.refresh(community)
+
+        return community
