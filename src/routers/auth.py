@@ -29,6 +29,8 @@ async def register(db: db_dependency,user_data: UserCreate):
 async def login(db: db_dependency, login_data: Annotated[OAuth2PasswordRequestForm, Depends()]):
     service = UserService(db)
     user = await service.user_repo.get_by_username(login_data.username)
+    if not user :
+        raise HTTPException(status_code=401, detail="User not exists please login")
     
     if not user or not verify_password(login_data.password,user.hashed_password):
         raise HTTPException(status_code=401, detail="Invalid Credentials")
