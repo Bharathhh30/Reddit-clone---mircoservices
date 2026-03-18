@@ -1,0 +1,67 @@
+from typing import List, Optional
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from src.models.community import Community
+from src.schemas.community import CommunityCreate, CommunityUpdate
+
+class CommunityRepository:
+    def __init__(self, db: AsyncSession):
+        self.db = db
+
+    async def create_community(self, community: CommunityCreate, user_id: str, slug: str) -> Community:
+        community_model = Community(
+            title = community.title,
+            slug = slug,
+            description = community.description,
+            rules = community.rules,
+            creator_id = user_id,
+            avatar_url = community.avatar_url,
+            community_type = community.community_type,
+            karma_threshold = community.karma_threshold
+        )
+        
+        self.db.add(community_model)
+        await self.db.commit()
+        await self.db.refresh(community_model)
+        return community_model
+
+    async def get_by_id(self, community_id: str) -> Optional[Community]:
+        result = await self.db.execute(select(Community).where(Community.id == community_id))
+        return result.scalar_one_or_none()
+
+    async def get_by_slug(self, slug: str) -> Optional[Community]:
+        result = await self.db.execute(select(Community).where(Community.slug == slug))
+        return result.scalar_one_or_none()
+
+    async def get_all(self) -> List[Community]:
+        result = await self.db.execute(select(Community))
+        return result.scalars().all()
+
+    async def update_community(self, community_id: str, update: CommunityUpdate) -> Optional[Community]:
+        result = await self.db.execute(select(Community).where(Community.id == community_id))
+        community = result.scalar_one_or_none()
+        if not community:
+            return None
+        
+        update_data = update.model_dump(exclude_unset=True)
+
+        for field, value in update_data.items():
+            setattr(community, field, value)
+        
+        await self.db.commit()
+        await self.db.refresh(community)
+        return community
+
+
+    async def delete_community(self, community_id: str) -> bool:
+        result = await self.db.execute(select(Community).where(Community.id == community_id))
+        community = result.scalar_one_or_none()
+
+        if not community:
+            return False
+        
+        self.db.delete(community)
+        await self.db.commit()
+        return True
