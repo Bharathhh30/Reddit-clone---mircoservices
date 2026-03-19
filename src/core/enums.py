@@ -15,3 +15,9 @@ class CommunityRole(str, enum.Enum):
     CREATOR = "creator"
     MODERATOR = "moderator"
     MEMBER = "member"
+
+
+class PostType(str, enum.Enum):
+    TEXT = "text"
+    IMAGE = "image"
+    LINK = "link"
