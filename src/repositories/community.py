@@ -64,4 +64,4 @@ class CommunityRepository:
         
         await self.db.delete(community)
         await self.db.commit()
-        return community
+        return True

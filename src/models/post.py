@@ -31,7 +31,7 @@ class Post(Base):
     post_type: Mapped[PostType] = mapped_column(SAEnum(PostType), default=PostType.TEXT)
     community_id: Mapped[str] = mapped_column(String(36), ForeignKey("communities.id", ondelete="CASCADE"))
     author_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"))
-    vote_score: Mapped[int] = mapped_column(Integer, default=0) # what is vote score ?
+    vote_score: Mapped[int] = mapped_column(Integer, default=0) 
     comment_count: Mapped[int] = mapped_column(Integer, default=0)
     is_removed: Mapped[bool] = mapped_column(Boolean, default=False)
     removed_by: Mapped[str | None] = mapped_column(String(36), ForeignKey("users.id"),nullable=True)

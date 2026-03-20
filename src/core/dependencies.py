@@ -12,6 +12,7 @@ from jose import JWTError, jwt
 from src.database import get_db
 from src.models.user import User
 from src.services.community import CommunityService
+from src.services.post import PostService
 from src.services.user import UserService
 
 
@@ -25,7 +26,7 @@ async def get_current_user(db: db_dependency, token: Annotated[str, Depends(oaut
     try:
         payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
         username: str = payload.get('username')
-        user_id: int = payload.get('sub')
+        user_id: str = payload.get('sub')
         role: str = payload.get('role')
 
         
@@ -45,4 +46,9 @@ current_user_dependency = Annotated[User, Depends(get_current_user)]
 async def get_community_service(db: db_dependency) -> CommunityService:
     return CommunityService(db)
 
+
+async def get_post_service(db: db_dependency) -> PostService:
+    return PostService(db)
+
 community_service_dependency = Annotated[CommunityService, Depends(get_community_service)]
+post_service_dependency = Annotated[PostService, Depends(get_post_service)]

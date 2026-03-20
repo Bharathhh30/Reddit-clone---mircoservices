@@ -34,6 +34,7 @@ class Community(Base):
     community_type: Mapped[CommunityType] = mapped_column(SAEnum(CommunityType), default=CommunityType.PUBLIC)
     karma_threshold: Mapped[int] = mapped_column(Integer, default=0)
     member_count : Mapped[int] = mapped_column(Integer, default=0)
+    post_count: Mapped[int] = mapped_column(Integer, default=0)
     is_active: Mapped[bool] = mapped_column(default=True)
     created_at: Mapped[DateTime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()

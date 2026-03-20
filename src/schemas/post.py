@@ -39,6 +39,7 @@ class PostUpdate(BaseModel):
     body: Optional[str] = None
     media_url: Optional[str] = None
     link_url: Optional[str] = None
+    post_type: Optional[PostType] = None
 
     class Config:
         from_attributes = True

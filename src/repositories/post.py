@@ -1,0 +1,74 @@
+from typing import List, Optional
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from src.core.enums import PostType
+from src.models.post import Post
+from src.schemas.post import PostCreate, PostUpdate
+
+class PostRepository:
+    def __init__(self, db: AsyncSession):
+        self.db = db
+
+
+    async def create_post(self, post: PostCreate, author_id: str, post_type: PostType) -> Post:
+        post_model = Post(
+            title = post.title,
+            body = post.body,
+            media_url = post.media_url,
+            link_url = post.link_url,
+            post_type = post_type,
+            community_id = post.community_id,
+            author_id = author_id,
+        )
+
+        self.db.add(post_model)
+        await self.db.commit()
+        await self.db.refresh(post_model)
+        return post_model
+
+    async def get_by_id(self, post_id: str) -> Optional[Post]:
+        result = await self.db.execute(select(Post).where(Post.id == post_id))
+        return result.scalar_one_or_none()
+
+    async def get_by_community(self, community_id: str, skip:int = 0, limit: int = 20) -> List[Post]:
+        result = await self.db.execute(select(Post).where(Post.community_id == community_id).offset(skip).limit(limit))
+        return result.scalars().all()
+
+    async def get_by_author(self, author_id: str, skip: int = 0, limit: int = 20) -> List[Post]:
+        result = await self.db.execute(select(Post).where(Post.author_id == author_id).offset(skip).limit(limit))
+        return result.scalars().all()
+
+
+    async def update_post(self, post_id: str, update: PostUpdate) -> Optional[Post]:
+        result = await self.db.execute(select(Post).where(Post.id == post_id))
+        post = result.scalar_one_or_none()
+
+        if not post:
+            return None
+        
+        update_data = update.model_dump(exclude_unset=True)
+
+        for field, value in update_data.items():
+            setattr(post, field, value)
+        
+        await self.db.commit()
+        await self.db.refresh(post)
+        return post
+        
+
+    async def delete_post(self, post_id: str) -> bool:
+        result = await self.db.execute(select(Post).where(Post.id == post_id))
+        post = result.scalar_one_or_none()
+
+        if not post:
+            return False
+        
+        await self.db.delete(post)
+        await self.db.commit()
+        return True
+
+    async def get_all(self, skip: int = 0, limit: int = 20) -> List[Post]:
+        result = await self.db.execute(select(Post).offset(skip).limit(limit))
+        return result.scalars().all()
