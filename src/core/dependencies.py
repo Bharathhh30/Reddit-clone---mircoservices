@@ -11,6 +11,7 @@ from jose import JWTError, jwt
 
 from src.database import get_db
 from src.models.user import User
+from src.services.comment import CommentService
 from src.services.community import CommunityService
 from src.services.post import PostService
 from src.services.user import UserService
@@ -50,5 +51,9 @@ async def get_community_service(db: db_dependency) -> CommunityService:
 async def get_post_service(db: db_dependency) -> PostService:
     return PostService(db)
 
+async def get_comment_service(db: db_dependency) -> CommentService:
+    return CommentService(db)
+
 community_service_dependency = Annotated[CommunityService, Depends(get_community_service)]
 post_service_dependency = Annotated[PostService, Depends(get_post_service)]
+comment_service_dependency = Annotated[CommentService, Depends(get_comment_service)]
