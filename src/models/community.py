@@ -1,5 +1,6 @@
 
 
+from datetime import datetime
 import uuid
 
 from sqlalchemy import DateTime, ForeignKey, Integer, String, Enum as SAEnum, func
@@ -36,10 +37,10 @@ class Community(Base):
     member_count : Mapped[int] = mapped_column(Integer, default=0)
     post_count: Mapped[int] = mapped_column(Integer, default=0)
     is_active: Mapped[bool] = mapped_column(default=True)
-    created_at: Mapped[DateTime] = mapped_column(
+    created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
-    updated_at: Mapped[DateTime] = mapped_column(
+    updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
 

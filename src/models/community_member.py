@@ -1,5 +1,6 @@
 
 
+from datetime import datetime
 import uuid
 
 from sqlalchemy import DateTime, ForeignKey, String, func, UniqueConstraint, Enum as SAEnum
@@ -32,6 +33,6 @@ class CommunityMember(Base):
     user_id: Mapped[str] = mapped_column(String(36),ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     community_id: Mapped[str] = mapped_column(String(36),ForeignKey("communities.id", ondelete="CASCADE"), nullable=False)
     role: Mapped[CommunityRole] = mapped_column(SAEnum(CommunityRole), default=CommunityRole.MEMBER, nullable=False)
-    joined_at: Mapped[DateTime] = mapped_column(
+    joined_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

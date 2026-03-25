@@ -1,5 +1,6 @@
 
 
+from datetime import datetime
 import uuid
 
 from sqlalchemy import DateTime, ForeignKey, String, Enum as SAEnum, func, UniqueConstraint
@@ -33,6 +34,6 @@ class Vote(Base):
     target_id: Mapped[str] = mapped_column(String, nullable=False)
     target_type: Mapped[VoteType] = mapped_column(SAEnum(VoteType))
     value: Mapped[VoteValue] = mapped_column(SAEnum(VoteValue), nullable=False)
-    created_at: Mapped[DateTime] = mapped_column(
+    created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

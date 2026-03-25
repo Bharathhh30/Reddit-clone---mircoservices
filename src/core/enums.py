@@ -30,3 +30,7 @@ class VoteType(str, enum.Enum):
 class VoteValue(int, enum.Enum):
     UPVOTE = 1
     DOWNVOTE = -1
+
+class TokenPurpose(str, enum.Enum):
+    EMAIL_VERIFICATION = "email_verification"
+    PASSWORD_RESET = "password_reset"
