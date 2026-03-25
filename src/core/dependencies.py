@@ -15,6 +15,7 @@ from src.services.comment import CommentService
 from src.services.community import CommunityService
 from src.services.post import PostService
 from src.services.user import UserService
+from src.services.vote import VoteService
 
 
 
@@ -54,6 +55,10 @@ async def get_post_service(db: db_dependency) -> PostService:
 async def get_comment_service(db: db_dependency) -> CommentService:
     return CommentService(db)
 
+async def get_vote_service(db: db_dependency) -> VoteService:
+    return VoteService(db)
+
 community_service_dependency = Annotated[CommunityService, Depends(get_community_service)]
 post_service_dependency = Annotated[PostService, Depends(get_post_service)]
 comment_service_dependency = Annotated[CommentService, Depends(get_comment_service)]
+vote_service_dependency = Annotated[VoteService, Depends(get_vote_service)]

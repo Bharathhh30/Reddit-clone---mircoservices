@@ -5,7 +5,7 @@ from src.routers.auth import router as auth_router
 from src.routers.community import router as community_router
 from src.routers.post import router as post_router
 from src.routers.comment import router as comment_router
-
+from src.routers.vote import router as vote_router
 
 
 @asynccontextmanager
@@ -17,6 +17,7 @@ app.include_router(auth_router)
 app.include_router(community_router)
 app.include_router(post_router)
 app.include_router(comment_router)
+app.include_router(vote_router)
 
 @app.get("/")
 async def welcome():

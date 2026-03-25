@@ -7,7 +7,7 @@ from src.core.enums import CommunityRole, PostType
 from src.models.post import Post
 from src.repositories.community import CommunityRepository
 from src.repositories.community_member import CommunityMemberRepository
-from src.repositories.post import PostRepository
+from src.repositories.post import PostRepository 
 from src.repositories.user import UserRepository
 from src.schemas.post import PostCreate, PostUpdate
 
