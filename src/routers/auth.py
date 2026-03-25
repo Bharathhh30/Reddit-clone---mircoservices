@@ -6,7 +6,7 @@ from src.core.security import create_access_token, verify_password
 from src.database import get_db
 from src.schemas.user import UserCreate, UserResponse
 from src.services.user import UserService
-from src.core.dependencies import get_current_user, db_dependency, current_user_dependency
+from src.core.dependencies import get_current_user, db_dependency, current_user_dependency, user_service_dependency
 
 router = APIRouter(
     prefix='/auth',
@@ -20,14 +20,12 @@ async def test(current_user: current_user_dependency):
     return current_user
 
 @router.post("/register",response_model=UserResponse, status_code=201)
-async def register(db: db_dependency,user_data: UserCreate):
-    service = UserService(db)
+async def register(db: db_dependency, service : user_service_dependency, user_data: UserCreate):
     return await service.create_user(user_data)
 
 
 @router.post("/login", status_code=200)
-async def login(db: db_dependency, login_data: Annotated[OAuth2PasswordRequestForm, Depends()]):
-    service = UserService(db)
+async def login(db: db_dependency, service : user_service_dependency, login_data: Annotated[OAuth2PasswordRequestForm, Depends()]):
     user = await service.user_repo.get_by_username(login_data.username)
     if not user :
         raise HTTPException(status_code=401, detail="User not exists please login")

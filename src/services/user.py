@@ -46,13 +46,12 @@ class UserService:
         return result
     
     async def update_user(self, user_id:str, update: UserUpdate) -> User:
-        user = await self.get_by_id(user_id)
-
+        user = await self.user_repo.get_by_id(user_id)
+        if not user:
+            raise HTTPException(status_code=404, detail="User not found")
         if update.password:
             update.password = hash_password(update.password)
-
         return await self.user_repo.update_user(user_id, update)
-
 
     async def delete_user(self, user_id: str) -> bool:
         await self.get_by_id(user_id)

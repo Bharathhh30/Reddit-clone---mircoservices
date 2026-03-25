@@ -58,7 +58,11 @@ async def get_comment_service(db: db_dependency) -> CommentService:
 async def get_vote_service(db: db_dependency) -> VoteService:
     return VoteService(db)
 
+async def get_user_service(db: db_dependency) -> UserService:
+    return UserService(db)
+
 community_service_dependency = Annotated[CommunityService, Depends(get_community_service)]
 post_service_dependency = Annotated[PostService, Depends(get_post_service)]
 comment_service_dependency = Annotated[CommentService, Depends(get_comment_service)]
 vote_service_dependency = Annotated[VoteService, Depends(get_vote_service)]
+user_service_dependency = Annotated[UserService, Depends(get_user_service)]
