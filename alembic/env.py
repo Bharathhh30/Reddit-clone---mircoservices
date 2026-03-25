@@ -3,7 +3,7 @@ from sqlalchemy import pool
 from sqlalchemy.ext.asyncio import async_engine_from_config
 from alembic import context
 from src.database import Base
-from src.models import user
+from src.models import user, community, community_member, post, comment, vote
 
 config = context.config
 fileConfig(config.config_file_name)

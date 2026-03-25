@@ -1,5 +1,5 @@
 from fastapi import FastAPI
-from src.database import Base,engine
+from src.core.init_db import init_db
 from contextlib import asynccontextmanager
 from src.routers.auth import router as auth_router
 from src.routers.community import router as community_router
@@ -10,6 +10,7 @@ from src.routers.vote import router as vote_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    await init_db()
     yield
 
 app = FastAPI(title="Reddit Clone API", lifespan=lifespan)
