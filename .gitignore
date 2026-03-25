@@ -15,5 +15,4 @@ wheels/
 *.pyc
 *.db
 .pytest_cache/
-alembic.ini
 reddit_clone.egg-info/
