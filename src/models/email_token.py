@@ -2,8 +2,8 @@
 
 import uuid
 from datetime import datetime
-from core.enums import TokenPurpose
-from database import Base
+from src.core.enums import TokenPurpose
+from src.database import Base
 from sqlalchemy import DateTime, ForeignKey, String, Enum as SAEnum, func
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -33,7 +33,6 @@ class EmailToken(Base):
 
     purpose: Mapped[TokenPurpose] = mapped_column(SAEnum(TokenPurpose), nullable=False)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
             DateTime(timezone=True), server_default=func.now()
         )

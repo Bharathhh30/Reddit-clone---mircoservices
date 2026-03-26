@@ -38,14 +38,10 @@ class VoteService:
             target.vote_score -= vote_data.value.value
 
         else:
-            print(vote.value, vote_data.value,"here")
-            print(f"flipping vote")
-            print(f"score change: {vote_data.value.value} - {vote.value.value}: {vote_data.value.value - vote.value.value}")
+            previous_value = vote.value.value
             await self.vote_repo.update_vote(vote.id, vote_data.value)
             await self.db.refresh(target)
-            print(target.vote_score , "haha")
-            target.vote_score += (vote_data.value.value - vote.value.value)
-            print(f"new score: {target.vote_score}")
+            target.vote_score += (vote_data.value.value - previous_value)
 
         await self.db.commit()
         await self.db.refresh(target)

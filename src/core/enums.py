@@ -34,3 +34,8 @@ class VoteValue(int, enum.Enum):
 class TokenPurpose(str, enum.Enum):
     EMAIL_VERIFICATION = "email_verification"
     PASSWORD_RESET = "password_reset"
+
+
+class Subject(str, enum.Enum):
+    EMAIL_SUBJECT = "Email Verification"
+    PASSWORD_SUBJECT = "Password Reset"
