@@ -1,4 +1,5 @@
 from typing import Annotated
+from src.schemas.email_token import ForgotPasswordRequest, ResetPasswordRequest, VerifyEmailRequest
 from sqlalchemy.ext.asyncio import AsyncSession
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.security import OAuth2PasswordRequestForm
@@ -6,7 +7,7 @@ from src.core.security import create_access_token, verify_password
 from src.database import get_db
 from src.schemas.user import UserCreate, UserResponse
 from src.services.user import UserService
-from src.core.dependencies import get_current_user, db_dependency, current_user_dependency, user_service_dependency
+from src.core.dependencies import get_current_user, db_dependency, current_user_dependency, user_service_dependency, email_token_service_dependency
 
 router = APIRouter(
     prefix='/auth',
@@ -43,3 +44,19 @@ async def login(db: db_dependency, service : user_service_dependency, login_data
         "access_token": token,
         "token_type": "bearer"
     }
+
+@router.post("/send-verification-email", status_code=200)
+async def send_verification_email(current_user: current_user_dependency, service: email_token_service_dependency):
+    return await service.send_verification_email(current_user.id)
+
+@router.post("/verify-email", status_code=200)
+async def verify_email(service: email_token_service_dependency, verify_email_request: VerifyEmailRequest):
+    return await service.verify_email(verify_email_request.token)
+
+@router.post("/forgot-password", status_code=200)
+async def forget_password(service: email_token_service_dependency, forget_password_request: ForgotPasswordRequest ):
+    return await service.send_password_reset_email(forget_password_request.email)
+
+@router.post("/reset-password", status_code=201)
+async def reset_password(service: email_token_service_dependency, reset_password_request: ResetPasswordRequest):
+    return await service.reset_password(reset_password_request.token, reset_password_request.new_password)

@@ -41,7 +41,7 @@ class EmailTokenService:
         if token_check.purpose != TokenPurpose.EMAIL_VERIFICATION:
             raise HTTPException(status_code=400, detail="wrong purpose")
         
-        if datetime.now(timezone.utc) > token_check.expires_at: 
+        if datetime.now(timezone.utc).replace(tzinfo=None) > token_check.expires_at: 
             raise HTTPException(status_code=400, detail="token expired")
         
         user_id = token_check.user_id
@@ -73,7 +73,7 @@ class EmailTokenService:
         if token_check.purpose != TokenPurpose.PASSWORD_RESET:
             raise HTTPException(status_code=400, detail="wrong purpose")
         
-        if datetime.now(timezone.utc) > token_check.expires_at: 
+        if datetime.now(timezone.utc).replace(tzinfo=None) > token_check.expires_at: 
             raise HTTPException(status_code=400, detail="token expired")
         
         user = await self.user_repo.get_by_id(token_check.user_id)

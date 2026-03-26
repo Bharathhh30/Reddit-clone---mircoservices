@@ -2,6 +2,7 @@
 
 
 
+from services.email_token import EmailTokenService
 from sqlalchemy.ext.asyncio import AsyncSession
 from typing import Annotated
 from src.core.config import settings
@@ -61,8 +62,12 @@ async def get_vote_service(db: db_dependency) -> VoteService:
 async def get_user_service(db: db_dependency) -> UserService:
     return UserService(db)
 
+async def get_email_token_service(db: db_dependency) -> EmailTokenService:
+    return EmailTokenService(db)
+
 community_service_dependency = Annotated[CommunityService, Depends(get_community_service)]
 post_service_dependency = Annotated[PostService, Depends(get_post_service)]
 comment_service_dependency = Annotated[CommentService, Depends(get_comment_service)]
 vote_service_dependency = Annotated[VoteService, Depends(get_vote_service)]
 user_service_dependency = Annotated[UserService, Depends(get_user_service)]
+email_token_service_dependency = Annotated[EmailTokenService, Depends(get_email_token_service)]
