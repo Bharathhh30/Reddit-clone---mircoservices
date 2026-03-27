@@ -11,6 +11,8 @@ from src.repositories.comment import CommentRepository
 from src.repositories.community_member import CommunityMemberRepository
 from src.repositories.post import PostRepository
 from src.schemas.comment import CommentCreate, CommentUpdate
+from src.core.connection_manager import manager
+
 
 class CommentService:
     def __init__(self, db: AsyncSession):
@@ -48,6 +50,19 @@ class CommentService:
         await self.db.commit()
         await self.db.refresh(post)
         await self.db.refresh(comment_create)
+
+        message = {
+            "event_type": "new_comment",
+            "data": {
+                "id": comment_create.id,
+                "content": comment_create.content,
+                "post_id": comment_create.post_id,
+                "parent_id": comment_create.parent_id,
+                "author_id": comment_create.author_id
+            }
+        }
+        await manager.broadcast(comment.post_id, message)
+
         return comment_create
         
     async def get_comments_for_post(self, post_id: str) -> List[Comment]:

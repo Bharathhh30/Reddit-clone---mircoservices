@@ -1,7 +1,7 @@
 
 from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
-
+from src.core.connection_manager import manager
 from src.core.enums import VoteType
 from src.repositories.comment import CommentRepository
 from src.repositories.post import PostRepository
@@ -28,7 +28,7 @@ class VoteService:
         await self.db.refresh(target)
         vote = await self.vote_repo.get_vote(user_id, vote_data.target_id, vote_data.target_type)
 
-
+        
         if not vote:
             await self.vote_repo.create_vote(vote_data, user_id)
             target.vote_score += vote_data.value.value
@@ -46,6 +46,27 @@ class VoteService:
         await self.db.commit()
         await self.db.refresh(target)
 
+        if vote_data.target_type == VoteType.POST:
+            post_id = target.id
+            message = {
+                "event_type": "vote_update",
+                "data": {
+                    "target_type": "post",
+                    "id": target.id,
+                    "vote_score": target.vote_score
+                }
+            }
+        else:
+            post_id = target.post_id
+            message = {
+                "event_type": "vote_update",
+                "data": {
+                    "target_type": "comment",
+                    "id": target.id,
+                    "vote_score": target.vote_score
+                }
+            }
+
+        await manager.broadcast(post_id, message)
         return target
     
-# ed812396-565c-43f6-9add-b0f858de5a5a
