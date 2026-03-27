@@ -12,7 +12,7 @@ router = APIRouter(
 
 
 @router.websocket("/posts/{post_id}")
-async def post_websocket(websocket: WebSocket, post_id: str, token=Query()):
+async def post_websocket(websocket: WebSocket, post_id: str, token=Query(...)):
     try:
         payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
         user_id: str = payload.get('sub')
@@ -32,3 +32,25 @@ async def post_websocket(websocket: WebSocket, post_id: str, token=Query()):
             await websocket.receive_text()
     except WebSocketDisconnect:
         await manager.disconnect(websocket, post_id)
+
+@router.websocket("/communities/{community_id}")
+async def community_websocket(websocket: WebSocket, community_id: str, token=Query(...)):
+    try:
+        payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
+        user_id = payload.get('sub')
+
+        if user_id is None:
+            await websocket.close(code=1008)
+            return
+        
+    except JWTError:
+        await websocket.close(code=1008)
+        return
+    
+    await manager.connect_community(websocket, community_id)
+
+    try:
+        while True:
+            await websocket.receive_text()
+    except WebSocketDisconnect:
+        await manager.disconnect_community(websocket, community_id)

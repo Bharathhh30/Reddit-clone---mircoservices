@@ -2,7 +2,7 @@ from typing import List
 
 from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
-
+from src.core.connection_manager import manager
 from src.core.enums import CommunityRole, PostType
 from src.models.post import Post
 from src.repositories.community import CommunityRepository
@@ -50,6 +50,20 @@ class PostService:
         await self.db.commit()
         await self.db.refresh(community)
         await self.db.refresh(post)
+
+        message = {
+            "event_type": "new_post",
+            "data": {
+                "id": post.id,
+                "title": post.title,
+                "community_id": post.community_id,
+                "post_id": post.id,
+                "author_id": author_id,
+                "post_type": post.post_type.value
+            }
+        }
+        
+        await manager.broadcast_community(post.community_id, message)
         return post
 
     async def get_by_id(self, post_id: str) -> Post:

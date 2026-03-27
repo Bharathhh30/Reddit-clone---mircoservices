@@ -47,6 +47,16 @@ class VoteService:
         await self.db.refresh(target)
 
         if vote_data.target_type == VoteType.POST:
+
+            await manager.broadcast_community(target.community_id, {
+                "event_type": "vote_update",
+                "data": {
+                    "target_type": "post",
+                    "id": target.id,
+                    "vote_score": target.vote_score
+                }
+            })
+
             post_id = target.id
             message = {
                 "event_type": "vote_update",
@@ -68,5 +78,6 @@ class VoteService:
             }
 
         await manager.broadcast(post_id, message)
+
         return target
     
