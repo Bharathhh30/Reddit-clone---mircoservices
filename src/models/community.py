@@ -3,7 +3,7 @@
 from datetime import datetime
 import uuid
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, Enum as SAEnum, func
+from sqlalchemy import DateTime, Float, ForeignKey, Integer, String, Enum as SAEnum, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from src.core.enums import CommunityType
@@ -37,6 +37,7 @@ class Community(Base):
     member_count : Mapped[int] = mapped_column(Integer, default=0)
     post_count: Mapped[int] = mapped_column(Integer, default=0)
     is_active: Mapped[bool] = mapped_column(default=True)
+    health_score: Mapped[float | None] = mapped_column(Float, nullable=True, default=None)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

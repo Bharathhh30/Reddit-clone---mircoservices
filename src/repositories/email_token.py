@@ -1,4 +1,4 @@
-import datetime
+from datetime import datetime, timezone
 
 from src.core.enums import TokenPurpose
 from src.models.email_token import EmailToken
@@ -9,7 +9,7 @@ class EmailTokenRepository:
     def __init__(self, db: AsyncSession):
         self.db = db
 
-    async def create_token(self, user_id:str, token: str, purpose: TokenPurpose, expires_at: datetime.datetime) -> EmailToken:
+    async def create_token(self, user_id:str, token: str, purpose: TokenPurpose, expires_at: datetime) -> EmailToken:
         new_token = EmailToken(
             user_id=user_id,
             token=token,
@@ -29,6 +29,13 @@ class EmailTokenRepository:
     async def delete_existing_token(self,user_id: str, purpose: TokenPurpose) -> None:
         await self.db.execute(
             delete(EmailToken).where(EmailToken.user_id == user_id).where(EmailToken.purpose == purpose)
+        )
+
+        await self.db.commit()
+
+    async def delete_existing_tokens(self) -> None:
+        await self.db.execute(
+            delete(EmailToken).where(EmailToken.expires_at < datetime.now(timezone.utc).replace(tzinfo=None))
         )
 
         await self.db.commit()

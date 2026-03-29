@@ -1,6 +1,6 @@
 from typing import List, Optional
-
-from sqlalchemy import select
+from datetime import datetime, timezone, timedelta
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.enums import CommunityRole
@@ -54,3 +54,12 @@ class CommunityMemberRepository:
         await self.db.commit()
         return True
     
+    async def get_new_members_this_week_count(self, community_id: str) -> int:
+        one_week_ago = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=7)
+        result = await self.db.execute(
+            select(func.count())
+            .select_from(CommunityMember)
+            .where(CommunityMember.community_id == community_id)
+            .where(CommunityMember.joined_at >= one_week_ago)
+        )
+        return result.scalar()

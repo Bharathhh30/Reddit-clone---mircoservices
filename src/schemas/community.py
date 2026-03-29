@@ -39,6 +39,7 @@ class CommunityResponse(BaseModel):
     community_type: CommunityType
     karma_threshold: Optional[int] = None
     member_count: int
+    health_score: Optional[float] = None
     is_active: bool
     created_at: datetime
 

@@ -1,5 +1,7 @@
 from fastapi import FastAPI
 from contextlib import asynccontextmanager
+
+from src.jobs.scheduler import start_scheduler, stop_scheduler
 from src.routers.auth import router as auth_router
 from src.routers.community import router as community_router
 from src.routers.post import router as post_router
@@ -10,7 +12,9 @@ from src.routers.websocket import router as websocket_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    start_scheduler()
     yield
+    stop_scheduler()
 
 app = FastAPI(title="Reddit Clone API", lifespan=lifespan)
 app.include_router(auth_router)

@@ -7,9 +7,9 @@ from src.repositories.user import UserRepository
 from src.schemas.user import UserCreate, UserUpdate
 
 class UserService:
-    def __init__(self, session: AsyncSession):
-        self.session = session
-        self.user_repo = UserRepository(session)
+    def __init__(self, db: AsyncSession):
+        self.db = db
+        self.user_repo = UserRepository(db)
 
     async def get_by_id(self, user_id: str) -> User:
         user_id_check = await self.user_repo.get_by_id(user_id)

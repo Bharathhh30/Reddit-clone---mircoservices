@@ -1,6 +1,7 @@
+from datetime import datetime, timezone, timedelta
 from typing import List, Optional
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.enums import PostType
@@ -72,3 +73,33 @@ class PostRepository:
     async def get_all(self, skip: int = 0, limit: int = 20) -> List[Post]:
         result = await self.db.execute(select(Post).offset(skip).limit(limit))
         return result.scalars().all()
+    
+    async def get_posts_this_week_count(self, community_id: str) -> int:
+        one_week_ago = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=7)
+        result = await self.db.execute(
+            select(func.count())
+            .select_from(Post)
+            .where(Post.community_id == community_id)
+            .where(Post.created_at >= one_week_ago)
+        )
+        
+        return result.scalar()
+
+
+    async def get_avg_comments_per_post(self, community_id: str) -> float:
+        result = await self.db.execute(
+            select(func.avg(Post.comment_count))
+            .select_from(Post)
+            .where(Post.community_id == community_id)
+        )
+
+        return result.scalar() or 0.0
+
+    async def get_avg_vote_score(self, community_id: str) -> float:
+        result = await self.db.execute(
+            select(func.avg(Post.vote_score))
+            .select_from(Post)
+            .where(Post.community_id == community_id)
+        )
+
+        return result.scalar() or 0.0

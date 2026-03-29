@@ -65,3 +65,15 @@ class CommunityRepository:
         await self.db.delete(community)
         await self.db.commit()
         return True
+ 
+    async def update_health_score(self, community_id: str, score: float) -> Optional[Community]:
+        result = await self.db.execute(select(Community).where(Community.id == community_id))
+        community = result.scalar_one_or_none()
+
+        if not community:
+            return None
+        
+        setattr(community, "health_score", score)
+        await self.db.commit()
+        await self.db.refresh(community)
+        return community
