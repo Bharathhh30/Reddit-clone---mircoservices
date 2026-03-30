@@ -2,8 +2,10 @@
 
 
 
+from src.services.search import SearchService
+
 from src.core.redis import is_token_blacklisted
-from services.email_token import EmailTokenService
+from src.services.email_token import EmailTokenService
 from sqlalchemy.ext.asyncio import AsyncSession
 from typing import Annotated
 from src.core.config import settings
@@ -71,6 +73,9 @@ async def get_email_token_service(db: db_dependency) -> EmailTokenService:
 async def get_refresh_token_service(db: db_dependency) -> TokenService:
     return TokenService(db)
 
+async def get_search_service(db: db_dependency) -> SearchService:
+    return SearchService(db)
+
 community_service_dependency = Annotated[CommunityService, Depends(get_community_service)]
 post_service_dependency = Annotated[PostService, Depends(get_post_service)]
 comment_service_dependency = Annotated[CommentService, Depends(get_comment_service)]
@@ -78,3 +83,4 @@ vote_service_dependency = Annotated[VoteService, Depends(get_vote_service)]
 user_service_dependency = Annotated[UserService, Depends(get_user_service)]
 email_token_service_dependency = Annotated[EmailTokenService, Depends(get_email_token_service)]
 refresh_token_service_dependency = Annotated[TokenService, Depends(get_refresh_token_service)]
+search_service_dependency = Annotated[SearchService, Depends(get_search_service)]

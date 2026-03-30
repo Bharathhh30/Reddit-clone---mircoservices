@@ -1,7 +1,7 @@
 from datetime import datetime, timezone, timedelta
 from typing import List, Optional
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.enums import PostType
@@ -103,3 +103,13 @@ class PostRepository:
         )
 
         return result.scalar() or 0.0
+    
+    async def search(self, query: str, skip: int, limit: int) -> List[Post]:
+        result = await self.db.execute(
+            select(Post)
+            .where(or_(func.lower(Post.title).like(f"%{query.lower()}%"), func.lower(Post.body).like(f"%{query.lower()}%")))
+            .where(Post.is_removed == False)
+            .offset(skip).limit(limit)
+        )
+
+        return result.scalars().all()

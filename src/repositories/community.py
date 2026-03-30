@@ -1,6 +1,6 @@
 from typing import List, Optional
 
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.models.community import Community
@@ -77,3 +77,14 @@ class CommunityRepository:
         await self.db.commit()
         await self.db.refresh(community)
         return community
+    
+
+    async def search(self, query: str, skip: int, limit: int) -> List[Community]:
+        result = await self.db.execute(
+            select(Community)
+            .where(or_(func.lower(Community.title).like(f"%{query.lower()}%"), func.lower(Community.description).like(f"%{query.lower()}%")))
+            .where(Community.is_active == True)
+            .offset(skip).limit(limit)
+        )
+
+        return result.scalars().all()

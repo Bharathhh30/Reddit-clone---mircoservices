@@ -9,7 +9,7 @@ from src.core.rate_limiter import check_login_rate_limit
 from src.schemas.email_token import ForgotPasswordRequest, ResetPasswordRequest, VerifyEmailRequest
 from sqlalchemy.ext.asyncio import AsyncSession
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
+from fastapi.security import  OAuth2PasswordRequestForm
 from src.core.security import create_access_token, verify_password
 from src.database import get_db
 from src.schemas.user import RefreshTokenRequest, UserCreate, UserResponse, LogoutRequest

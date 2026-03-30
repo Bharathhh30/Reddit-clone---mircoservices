@@ -1,5 +1,5 @@
 from typing import List, Optional
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from src.models.user import User
 from src.schemas.user import UserCreate, UserUpdate
@@ -63,3 +63,17 @@ class UserRepository:
         await self.db.commit()
         await self.db.refresh(user_model)
         return user_model
+    
+
+    async def search(self, query: str, skip: int, limit: int) -> List[User]:
+        result = await self.db.execute(
+            select(User)
+            .where(or_(
+                func.lower(User.username).like(f"%{query.lower()}%"),
+                func.lower(User.name).like(f"%{query.lower()}%")
+            ))
+            .where(User.is_active == True)
+            .offset(skip).limit(limit)
+        )
+
+        return result.scalars().all()
