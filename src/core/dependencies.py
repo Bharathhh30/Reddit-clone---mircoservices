@@ -2,6 +2,7 @@
 
 
 
+from src.core.redis import is_token_blacklisted
 from services.email_token import EmailTokenService
 from sqlalchemy.ext.asyncio import AsyncSession
 from typing import Annotated
@@ -17,7 +18,7 @@ from src.services.community import CommunityService
 from src.services.post import PostService
 from src.services.user import UserService
 from src.services.vote import VoteService
-
+from src.services.token import TokenService
 
 
 oauth2_bearer = OAuth2PasswordBearer(tokenUrl="auth/login")
@@ -28,6 +29,8 @@ db_dependency = Annotated[AsyncSession, Depends(get_db)]
 async def get_current_user(db: db_dependency, token: Annotated[str, Depends(oauth2_bearer)]):
     try:
         payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
+        if await is_token_blacklisted(token):
+            raise HTTPException(status_code=401,detail='token blacklisted , go re-login')
         username: str = payload.get('username')
         user_id: str = payload.get('sub')
         role: str = payload.get('role')
@@ -65,9 +68,13 @@ async def get_user_service(db: db_dependency) -> UserService:
 async def get_email_token_service(db: db_dependency) -> EmailTokenService:
     return EmailTokenService(db)
 
+async def get_refresh_token_service(db: db_dependency) -> TokenService:
+    return TokenService(db)
+
 community_service_dependency = Annotated[CommunityService, Depends(get_community_service)]
 post_service_dependency = Annotated[PostService, Depends(get_post_service)]
 comment_service_dependency = Annotated[CommentService, Depends(get_comment_service)]
 vote_service_dependency = Annotated[VoteService, Depends(get_vote_service)]
 user_service_dependency = Annotated[UserService, Depends(get_user_service)]
 email_token_service_dependency = Annotated[EmailTokenService, Depends(get_email_token_service)]
+refresh_token_service_dependency = Annotated[TokenService, Depends(get_refresh_token_service)]
