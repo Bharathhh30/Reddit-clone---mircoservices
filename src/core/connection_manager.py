@@ -6,6 +6,7 @@ class ConnectionManager:
     def __init__(self):
         self.rooms: dict[str, set[WebSocket]] = {}
         self.community_rooms: dict[str, set[WebSocket]] = {}
+        self.user_rooms: dict[str, set[WebSocket]] = {}
 
     async def connect(self, websocket: WebSocket, post_id: str) -> None:
         await websocket.accept()
@@ -52,5 +53,25 @@ class ConnectionManager:
                 await connection.send_json(message)
             except Exception:
                 await self.disconnect_community(connection, community_id)
+
+    async def connect_user(self, websocket: WebSocket, user_id: str) -> None:
+        await websocket.accept()
+        self.user_rooms.setdefault(user_id, set())
+        self.user_rooms[user_id].add(websocket)
+
+    async def disconnect_user(self, websocket: WebSocket, user_id: str) -> None:
+        self.user_rooms.get(user_id, set()).discard(websocket)
+        if user_id in self.user_rooms and not self.user_rooms[user_id]:
+            del self.user_rooms[user_id]
+
+    async def send_to_user(self, user_id: str, message: dict) -> None:
+        if user_id not in self.user_rooms:
+            return
+        for connection in list(self.user_rooms[user_id]):
+            try:
+                await connection.send_json(message)
+            except Exception:
+                await self.disconnect_user(connection, user_id)
+
 
 manager = ConnectionManager()

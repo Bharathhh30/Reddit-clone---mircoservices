@@ -54,3 +54,26 @@ async def community_websocket(websocket: WebSocket, community_id: str, token=Que
             await websocket.receive_text()
     except WebSocketDisconnect:
         await manager.disconnect_community(websocket, community_id)
+
+
+@router.websocket("/notifications")
+async def notifications_websocket(websocket: WebSocket, token: str = Query(...)):
+    try:
+        payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
+        user_id: str = payload.get('sub')
+
+        if user_id is None:
+            await websocket.close(code=1008)
+            return
+
+    except JWTError:
+        await websocket.close(code=1008)
+        return
+
+    await manager.connect_user(websocket, user_id)
+
+    try:
+        while True:
+            await websocket.receive_text()
+    except WebSocketDisconnect:
+        await manager.disconnect_user(websocket, user_id)

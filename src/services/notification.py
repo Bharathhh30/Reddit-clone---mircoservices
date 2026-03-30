@@ -5,6 +5,7 @@ from fastapi import HTTPException
 from src.models.user import User
 
 from src.core.enums import NotificationType
+from src.core.connection_manager import manager
 from src.repositories.notification import NotificationRepository
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -15,7 +16,17 @@ class NotificationService:
         self.notification_repo = NotificationRepository(db)
 
     async def create_notification(self, recipient_id: str, actor_id: str, notification_type: NotificationType, post_id: Optional[str], comment_id: Optional[str]):
-        await self.notification_repo.create_notification(recipient_id, actor_id, notification_type, post_id, comment_id)
+        notification = await self.notification_repo.create_notification(recipient_id, actor_id, notification_type, post_id, comment_id)
+        await manager.send_to_user(recipient_id, {
+            "event_type": "notification",
+            "data": {
+                "id": notification.id,
+                "notification_type": notification_type.value,
+                "actor_id": actor_id,
+                "post_id": post_id,
+                "comment_id": comment_id,
+            }
+        })
 
     async def get_my_notifications(self, current_user: User, skip: int, limit: int):
         return await self.notification_repo.get_by_user(current_user.id, skip, limit)

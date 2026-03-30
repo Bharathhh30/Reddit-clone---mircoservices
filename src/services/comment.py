@@ -104,7 +104,18 @@ class CommentService:
             raise HTTPException(status_code=400, detail="cannot edit deleted comment")
         
         
-        return await self.comment_repo.update_comment(update, comment_id)
+        updated = await self.comment_repo.update_comment(update, comment_id)
+
+        await manager.broadcast(post.id, {
+            "event_type": "comment_updated",
+            "data": {
+                "id": updated.id,
+                "content": updated.content,
+                "post_id": updated.post_id,
+            }
+        })
+
+        return updated
 
     async def delete_comment(self, comment_id: str, current_user_id: str) -> bool:
         
@@ -129,4 +140,13 @@ class CommentService:
         await self.db.commit()
         await self.db.refresh(post)
         await self.db.refresh(comment)
+
+        await manager.broadcast(post.id, {
+            "event_type": "comment_deleted",
+            "data": {
+                "id": comment_id,
+                "post_id": post.id,
+            }
+        })
+
         return True
