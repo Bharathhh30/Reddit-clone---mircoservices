@@ -10,6 +10,7 @@ from src.routers.vote import router as vote_router
 from src.routers.user import router as user_router
 from src.routers.websocket import router as websocket_router
 from src.routers.search import router as search_router
+from src.routers.notification import router as notification_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -26,6 +27,7 @@ app.include_router(vote_router)
 app.include_router(user_router)
 app.include_router(websocket_router)
 app.include_router(search_router)
+app.include_router(notification_router)
 
 @app.get("/")
 async def welcome():

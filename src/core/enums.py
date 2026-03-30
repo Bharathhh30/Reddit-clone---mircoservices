@@ -39,3 +39,7 @@ class TokenPurpose(str, enum.Enum):
 class Subject(str, enum.Enum):
     EMAIL_SUBJECT = "Email Verification"
     PASSWORD_SUBJECT = "Password Reset"
+
+class NotificationType(str, enum.Enum):
+    COMMENT_ON_POST = "comment_on_post"
+    REPLY_TO_COMMENT = "reply_to_comment"

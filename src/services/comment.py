@@ -2,9 +2,10 @@
 from typing import List
 
 from fastapi import HTTPException
+from src.services.notification import NotificationService
 from sqlalchemy.ext.asyncio import AsyncSession
 import uuid
-from src.core.enums import CommunityRole
+from src.core.enums import CommunityRole, NotificationType
 from src.core.utils import build_comment_tree
 from src.models.comment import Comment
 from src.repositories.comment import CommentRepository
@@ -33,6 +34,7 @@ class CommentService:
             raise HTTPException(status_code=403, detail="unauthorized, not a member of this community")
         
         comment_id = str(uuid.uuid4())
+        parent = None
         if comment.parent_id:
             parent = await self.comment_repo.get_by_id(comment.parent_id)
             if not parent:
@@ -45,6 +47,12 @@ class CommentService:
             depth = 0
         
         comment_create = await self.comment_repo.create_comment(comment, author_id, path, depth, comment_id)
+
+        if comment_create.author_id != post.author_id:
+            await NotificationService(self.db).create_notification(post.author_id, comment_create.author_id, notification_type=NotificationType.COMMENT_ON_POST, post_id=post.id, comment_id=comment_create.id)
+
+        if parent and parent.author_id != author_id:
+            await NotificationService(self.db).create_notification(parent.author_id, author_id, notification_type=NotificationType.REPLY_TO_COMMENT, post_id=post.id, comment_id=comment_create.id)
 
         post.comment_count += 1
         await self.db.commit()

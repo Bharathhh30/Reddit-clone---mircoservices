@@ -2,6 +2,8 @@
 
 
 
+from src.services.notification import NotificationService
+
 from src.services.search import SearchService
 
 from src.core.redis import is_token_blacklisted
@@ -76,6 +78,9 @@ async def get_refresh_token_service(db: db_dependency) -> TokenService:
 async def get_search_service(db: db_dependency) -> SearchService:
     return SearchService(db)
 
+async def get_notification_service(db: db_dependency) -> NotificationService:
+    return NotificationService(db)
+
 community_service_dependency = Annotated[CommunityService, Depends(get_community_service)]
 post_service_dependency = Annotated[PostService, Depends(get_post_service)]
 comment_service_dependency = Annotated[CommentService, Depends(get_comment_service)]
@@ -84,3 +89,4 @@ user_service_dependency = Annotated[UserService, Depends(get_user_service)]
 email_token_service_dependency = Annotated[EmailTokenService, Depends(get_email_token_service)]
 refresh_token_service_dependency = Annotated[TokenService, Depends(get_refresh_token_service)]
 search_service_dependency = Annotated[SearchService, Depends(get_search_service)]
+notification_service_dependency = Annotated[NotificationService, Depends(get_notification_service)]
