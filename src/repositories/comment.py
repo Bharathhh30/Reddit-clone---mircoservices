@@ -1,7 +1,7 @@
 
 from typing import List, Optional
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from src.models.comment import Comment
 from src.schemas.comment import CommentCreate, CommentUpdate
@@ -67,3 +67,17 @@ class CommentRepository:
         await self.db.commit()
         await self.db.refresh(comment)
         return True
+
+    async def get_total_count(self) -> int:
+        result = await self.db.execute(
+            select(func.count()).select_from(Comment).where(Comment.is_deleted == False)
+        )
+        return result.scalar()
+
+    async def get_by_user_count(self, user_id: str) -> int:
+        result = await self.db.execute(
+            select(func.count()).select_from(Comment)
+            .where(Comment.author_id == user_id)
+            .where(Comment.is_deleted == False)
+        )
+        return result.scalar()

@@ -63,3 +63,10 @@ class CommunityMemberRepository:
             .where(CommunityMember.joined_at >= one_week_ago)
         )
         return result.scalar()
+
+    async def get_communities_joined_count(self, user_id: str) -> int:
+        result = await self.db.execute(
+            select(func.count()).select_from(CommunityMember)
+            .where(CommunityMember.user_id == user_id)
+        )
+        return result.scalar()

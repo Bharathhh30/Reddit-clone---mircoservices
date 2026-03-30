@@ -1,3 +1,4 @@
+from datetime import datetime, timedelta, timezone
 from typing import List, Optional
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -77,3 +78,21 @@ class UserRepository:
         )
 
         return result.scalars().all()
+
+    async def get_total_count(self) -> int:
+        result = await self.db.execute(select(func.count()).select_from(User))
+        return result.scalar()
+
+    async def get_new_users_this_week_count(self) -> int:
+        one_week_ago = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=7)
+        result = await self.db.execute(
+            select(func.count()).select_from(User).where(User.created_at >= one_week_ago)
+        )
+        return result.scalar()
+
+    async def update_karma(self, user_id: str, delta: int) -> None:
+        result = await self.db.execute(select(User).where(User.id == user_id))
+        user = result.scalar_one_or_none()
+        if user:
+            user.karma += delta
+            await self.db.commit()

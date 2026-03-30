@@ -5,6 +5,7 @@ from src.core.connection_manager import manager
 from src.core.enums import VoteType
 from src.repositories.comment import CommentRepository
 from src.repositories.post import PostRepository
+from src.repositories.user import UserRepository
 from src.repositories.vote import VoteRepository
 from src.schemas.vote import VoteCreate
 
@@ -15,6 +16,7 @@ class VoteService:
         self.vote_repo = VoteRepository(db)
         self.post_repo = PostRepository(db)
         self.comment_repo = CommentRepository(db)
+        self.user_repo = UserRepository(db)
 
     async def cast_vote(self, vote_data: VoteCreate, user_id: str):
         if vote_data.target_type == VoteType.POST:
@@ -30,20 +32,24 @@ class VoteService:
 
         
         if not vote:
+            karma_delta = vote_data.value.value
             await self.vote_repo.create_vote(vote_data, user_id)
             target.vote_score += vote_data.value.value
 
         elif vote.value == vote_data.value:
+            karma_delta = -vote_data.value.value
             await self.vote_repo.delete_vote(vote.id)
             target.vote_score -= vote_data.value.value
 
         else:
             previous_value = vote.value.value
+            karma_delta = vote_data.value.value - previous_value
             await self.vote_repo.update_vote(vote.id, vote_data.value)
             await self.db.refresh(target)
-            target.vote_score += (vote_data.value.value - previous_value)
+            target.vote_score += karma_delta
 
         await self.db.commit()
+        await self.user_repo.update_karma(target.author_id, karma_delta)
         await self.db.refresh(target)
 
         if vote_data.target_type == VoteType.POST:

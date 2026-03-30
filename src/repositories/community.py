@@ -88,3 +88,24 @@ class CommunityRepository:
         )
 
         return result.scalars().all()
+
+    async def get_total_count(self) -> int:
+        result = await self.db.execute(
+            select(func.count()).select_from(Community).where(Community.is_active == True)
+        )
+        return result.scalar()
+
+    async def get_health_score_summary(self) -> dict:
+        result = await self.db.execute(
+            select(
+                func.avg(Community.health_score),
+                func.min(Community.health_score),
+                func.max(Community.health_score),
+            ).where(Community.health_score.isnot(None))
+        )
+        row = result.one()
+        return {
+            "avg": round(row[0] or 0.0, 4),
+            "min": round(row[1] or 0.0, 4),
+            "max": round(row[2] or 0.0, 4),
+        }

@@ -2,6 +2,8 @@
 
 
 
+from src.services.dashboard import DashboardService
+
 from src.services.notification import NotificationService
 
 from src.services.search import SearchService
@@ -81,6 +83,11 @@ async def get_search_service(db: db_dependency) -> SearchService:
 async def get_notification_service(db: db_dependency) -> NotificationService:
     return NotificationService(db)
 
+
+async def get_dashboard_service(db: db_dependency) -> DashboardService:
+    return DashboardService(db)
+
+
 community_service_dependency = Annotated[CommunityService, Depends(get_community_service)]
 post_service_dependency = Annotated[PostService, Depends(get_post_service)]
 comment_service_dependency = Annotated[CommentService, Depends(get_comment_service)]
@@ -90,3 +97,4 @@ email_token_service_dependency = Annotated[EmailTokenService, Depends(get_email_
 refresh_token_service_dependency = Annotated[TokenService, Depends(get_refresh_token_service)]
 search_service_dependency = Annotated[SearchService, Depends(get_search_service)]
 notification_service_dependency = Annotated[NotificationService, Depends(get_notification_service)]
+dashboard_service_dependency = Annotated[DashboardService, Depends(get_dashboard_service)]

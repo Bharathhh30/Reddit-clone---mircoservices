@@ -113,3 +113,42 @@ class PostRepository:
         )
 
         return result.scalars().all()
+
+    async def get_total_count(self) -> int:
+        result = await self.db.execute(
+            select(func.count()).select_from(Post).where(Post.is_removed == False)
+        )
+        return result.scalar()
+
+    async def get_removed_count(self) -> int:
+        result = await self.db.execute(
+            select(func.count()).select_from(Post).where(Post.is_removed == True)
+        )
+        return result.scalar()
+
+    async def get_removed_count_by_community(self, community_id: str) -> int:
+        result = await self.db.execute(
+            select(func.count()).select_from(Post)
+            .where(Post.community_id == community_id)
+            .where(Post.is_removed == True)
+        )
+        return result.scalar()
+
+    async def get_top_posts_by_community(self, community_id: str, limit: int = 5) -> List[Post]:
+        result = await self.db.execute(
+            select(Post)
+            .where(Post.community_id == community_id)
+            .where(Post.is_removed == False)
+            .order_by(Post.vote_score.desc())
+            .limit(limit)
+        )
+        return result.scalars().all()
+    
+
+    async def get_by_author_count(self, author_id: str) -> int:
+        result = await self.db.execute(
+            select(func.count()).select_from(Post)
+            .where(Post.author_id == author_id)
+            .where(Post.is_removed == False)
+        )
+        return result.scalar()
