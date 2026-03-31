@@ -9,10 +9,24 @@ wheels/
 # Virtual environments
 .venv
 
-
-
+# Environment variables (never commit secrets)
 .env
+
+# Python cache
 *.pyc
+
+# Database files (local dev only)
 *.db
+*.sqlite3
+
+# Test cache
 .pytest_cache/
+
+# Package info
 reddit_clone.egg-info/
+
+# Docker
+docker-compose.override.yml
+
+# Scripts (dev-only utilities)
+scripts/
