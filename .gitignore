@@ -30,3 +30,5 @@ docker-compose.override.yml
 
 # Scripts (dev-only utilities)
 scripts/
+
+docs
