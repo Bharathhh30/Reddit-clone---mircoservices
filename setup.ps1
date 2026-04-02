@@ -1,42 +1,95 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-    Reddit Clone — microservices setup script.
+    Reddit Clone - microservices setup script.
 
 .DESCRIPTION
     1. Verifies prerequisites (Docker, uv)
     2. Starts postgres, redis, rabbitmq via docker-compose
-    3. Waits for postgres to be ready
+    3. Waits for postgres and rabbitmq to be ready
     4. Creates all 5 service databases
-    5. Runs `uv sync` for every service
-    6. Runs `alembic upgrade head` for every service
+    5. Runs uv sync for every service
+    6. Runs alembic upgrade head for every service
     7. Optionally launches each service in a new console window
 
 .PARAMETER StartServices
     Pass -StartServices to also start all 5 uvicorn servers after setup.
 
+.PARAMETER Stop
+    Kill all running uvicorn service processes (ports 8001-8005).
+
+.PARAMETER StopAll
+    Kill all uvicorn service processes AND stop Docker infra containers.
+
 .EXAMPLE
     .\setup.ps1
     .\setup.ps1 -StartServices
+    .\setup.ps1 -Stop
+    .\setup.ps1 -StopAll
 #>
 
 param(
-    [switch]$StartServices
+    [switch]$StartServices,
+    [switch]$Stop,
+    [switch]$StopAll
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
-# ─── Colour helpers ──────────────────────────────────────────────────────────
+# =========================================================================
+# Stop mode
+# =========================================================================
 
-function Write-Step  { param($msg) Write-Host "`n[SETUP] $msg" -ForegroundColor Cyan }
-function Write-Ok    { param($msg) Write-Host "  [OK]  $msg"   -ForegroundColor Green }
-function Write-Warn  { param($msg) Write-Host "  [!]   $msg"   -ForegroundColor Yellow }
-function Write-Fail  { param($msg) Write-Host "  [ERR] $msg"   -ForegroundColor Red ; exit 1 }
+if ($Stop -or $StopAll) {
+    Write-Host "`n[SETUP] Stopping uvicorn services on ports 8001-8005" -ForegroundColor Cyan
 
-# ─── Paths ───────────────────────────────────────────────────────────────────
+    $ports = @(8001, 8002, 8003, 8004, 8005)
+    foreach ($port in $ports) {
+        $pids = netstat -ano | Select-String ":$port\s" | ForEach-Object {
+            ($_ -split '\s+')[-1]
+        } | Select-Object -Unique
 
-$ROOT    = $PSScriptRoot
+        foreach ($procId in $pids) {
+            if ($procId -match '^\d+$' -and $procId -ne '0') {
+                try {
+                    Stop-Process -Id $procId -Force -ErrorAction SilentlyContinue
+                    Write-Host "  [OK]  Killed process $procId on port $port" -ForegroundColor Green
+                } catch {
+                    Write-Host "  [!]   Could not kill process $procId on port $port" -ForegroundColor Yellow
+                }
+            }
+        }
+    }
+
+    if ($StopAll) {
+        Write-Host "`n[SETUP] Stopping Docker infra" -ForegroundColor Cyan
+        Push-Location $PSScriptRoot
+        docker compose stop postgres redis rabbitmq
+        Pop-Location
+        Write-Host "  [OK]  Docker infra stopped" -ForegroundColor Green
+    }
+
+    Write-Host ""
+    Write-Host "  All services stopped." -ForegroundColor Cyan
+    exit 0
+}
+
+# =========================================================================
+# Colour helpers
+# =========================================================================
+
+function Write-Step { param($msg) Write-Host "`n[SETUP] $msg" -ForegroundColor Cyan }
+function Write-Ok   { param($msg) Write-Host "  [OK]  $msg"   -ForegroundColor Green }
+function Write-Warn { param($msg) Write-Host "  [!]   $msg"   -ForegroundColor Yellow }
+function Write-Fail { param($msg) Write-Host "  [ERR] $msg"   -ForegroundColor Red; exit 1 }
+
+# =========================================================================
+# Config
+# =========================================================================
+
+$ROOT = $PSScriptRoot
+
 $SERVICES = @(
     [PSCustomObject]@{ Name = "auth";      Port = 8001; DB = "auth_db" }
     [PSCustomObject]@{ Name = "user";      Port = 8002; DB = "user_db" }
@@ -45,7 +98,9 @@ $SERVICES = @(
     [PSCustomObject]@{ Name = "platform";  Port = 8005; DB = "platform_db" }
 )
 
-# ─── 1. Prerequisites ─────────────────────────────────────────────────────────
+# =========================================================================
+# 1. Prerequisites
+# =========================================================================
 
 Write-Step "Checking prerequisites"
 
@@ -59,33 +114,37 @@ if (-not (Get-Command "uv" -ErrorAction SilentlyContinue)) {
 }
 Write-Ok "uv found"
 
-# ─── 2. Start infra via docker-compose ───────────────────────────────────────
+# =========================================================================
+# 2. Start infra via docker-compose
+# =========================================================================
 
 Write-Step "Starting Docker infra (postgres, redis, rabbitmq)"
 
 Push-Location $ROOT
-try {
-    docker compose up -d postgres redis rabbitmq 2>&1 | ForEach-Object { "  $_" } | Write-Host
-} catch {
-    Write-Fail "docker compose failed: $_"
+docker compose up -d postgres redis rabbitmq
+if ($LASTEXITCODE -ne 0) {
+    Pop-Location
+    Write-Fail "docker compose failed"
 }
 Pop-Location
 
-# ─── 3. Wait for postgres ────────────────────────────────────────────────────
+# =========================================================================
+# 3. Wait for postgres
+# =========================================================================
 
 Write-Step "Waiting for postgres to be ready"
 
 $maxRetries = 20
-$attempt    = 0
-$ready      = $false
+$attempt = 0
+$ready = $false
 
 while ($attempt -lt $maxRetries -and -not $ready) {
     $attempt++
-    $result = docker exec reddit-postgres pg_isready -U postgres 2>&1
+    docker exec reddit-postgres pg_isready -U postgres 2>&1 | Out-Null
     if ($LASTEXITCODE -eq 0) {
         $ready = $true
     } else {
-        Write-Warn "postgres not ready yet (attempt $attempt/$maxRetries) — waiting 3s..."
+        Write-Warn "postgres not ready yet (attempt $attempt/$maxRetries) - waiting 3s..."
         Start-Sleep -Seconds 3
     }
 }
@@ -95,20 +154,22 @@ if (-not $ready) {
 }
 Write-Ok "postgres is ready"
 
-# ─── 4. Wait for rabbitmq ────────────────────────────────────────────────────
+# =========================================================================
+# 4. Wait for rabbitmq
+# =========================================================================
 
 Write-Step "Waiting for RabbitMQ to be ready"
 
 $attempt = 0
-$ready   = $false
+$ready = $false
 
 while ($attempt -lt $maxRetries -and -not $ready) {
     $attempt++
-    $result = docker exec reddit-rabbitmq rabbitmq-diagnostics ping 2>&1
+    docker exec reddit-rabbitmq rabbitmq-diagnostics ping 2>&1 | Out-Null
     if ($LASTEXITCODE -eq 0) {
         $ready = $true
     } else {
-        Write-Warn "RabbitMQ not ready yet (attempt $attempt/$maxRetries) — waiting 3s..."
+        Write-Warn "RabbitMQ not ready yet (attempt $attempt/$maxRetries) - waiting 3s..."
         Start-Sleep -Seconds 3
     }
 }
@@ -118,16 +179,17 @@ if (-not $ready) {
 }
 Write-Ok "RabbitMQ is ready"
 
-# ─── 5. Create databases ─────────────────────────────────────────────────────
+# =========================================================================
+# 5. Create databases
+# =========================================================================
 
 Write-Step "Creating service databases"
 
 foreach ($svc in $SERVICES) {
     $db = $svc.DB
-    # Check if DB already exists; create if not
     $exists = docker exec reddit-postgres psql -U postgres -tAc "SELECT 1 FROM pg_database WHERE datname='$db'" 2>&1
     if ($exists -match "1") {
-        Write-Warn "Database '$db' already exists — skipping"
+        Write-Warn "Database '$db' already exists - skipping"
     } else {
         docker exec reddit-postgres psql -U postgres -c "CREATE DATABASE $db;" 2>&1 | Out-Null
         if ($LASTEXITCODE -ne 0) {
@@ -137,67 +199,68 @@ foreach ($svc in $SERVICES) {
     }
 }
 
-# ─── 6. uv sync for each service ─────────────────────────────────────────────
+# =========================================================================
+# 6. uv sync
+# =========================================================================
 
 Write-Step "Installing dependencies (uv sync)"
 
 foreach ($svc in $SERVICES) {
     $svcPath = Join-Path $ROOT "services\$($svc.Name)"
-    Write-Host "  → $($svc.Name)" -ForegroundColor White
+    Write-Host "  -> $($svc.Name)" -ForegroundColor White
 
     Push-Location $svcPath
-    try {
-        $out = uv sync 2>&1
-        if ($LASTEXITCODE -ne 0) {
-            Pop-Location
-            Write-Fail "uv sync failed for '$($svc.Name)':`n$out"
-        }
-        Write-Ok "$($svc.Name) dependencies installed"
-    } finally {
-        Pop-Location
+    uv sync
+    $code = $LASTEXITCODE
+    Pop-Location
+
+    if ($code -ne 0) {
+        Write-Fail "uv sync failed for '$($svc.Name)'"
     }
+    Write-Ok "$($svc.Name) dependencies installed"
 }
 
-# ─── 7. Alembic migrations ───────────────────────────────────────────────────
+# =========================================================================
+# 7. Alembic migrations
+# =========================================================================
 
 Write-Step "Running database migrations (alembic upgrade head)"
 
 foreach ($svc in $SERVICES) {
     $svcPath = Join-Path $ROOT "services\$($svc.Name)"
-    Write-Host "  → $($svc.Name) ($($svc.DB))" -ForegroundColor White
+    Write-Host "  -> $($svc.Name) ($($svc.DB))" -ForegroundColor White
 
     Push-Location $svcPath
-    try {
-        $out = uv run alembic upgrade head 2>&1
-        if ($LASTEXITCODE -ne 0) {
-            Pop-Location
-            Write-Fail "Migration failed for '$($svc.Name)':`n$out"
-        }
-        Write-Ok "$($svc.Name) migrations applied"
-    } finally {
-        Pop-Location
+    uv run alembic upgrade head
+    $code = $LASTEXITCODE
+    Pop-Location
+
+    if ($code -ne 0) {
+        Write-Fail "Migration failed for '$($svc.Name)'"
     }
+    Write-Ok "$($svc.Name) migrations applied"
 }
 
-# ─── 8. (Optional) Start services ────────────────────────────────────────────
+# =========================================================================
+# 8. (Optional) Start services
+# =========================================================================
 
 if ($StartServices) {
     Write-Step "Starting all services in separate console windows"
 
     foreach ($svc in $SERVICES) {
         $svcPath = Join-Path $ROOT "services\$($svc.Name)"
-        $port    = $svc.Port
-        $name    = $svc.Name
+        $port = $svc.Port
+        $name = $svc.Name
 
-        $cmd = "cd '$svcPath'; Write-Host '--- $name service (port $port) ---' -ForegroundColor Cyan; uv run uvicorn src.main:app --reload --port $port"
-
+        $cmd = "cd '$svcPath'; Write-Host '--- $name (port $port) ---' -ForegroundColor Cyan; uv run uvicorn src.main:app --reload --port $port"
         Start-Process powershell -ArgumentList "-NoExit", "-Command", $cmd
-        Write-Ok "$name  →  http://localhost:$port  (docs: http://localhost:$port/docs)"
 
+        Write-Ok "$name  ->  http://localhost:$port  (docs: http://localhost:$port/docs)"
         Start-Sleep -Milliseconds 500
     }
 } else {
-    Write-Step "Setup complete — services NOT started (run with -StartServices to auto-launch)"
+    Write-Step "Setup complete - services NOT started (run with -StartServices to auto-launch)"
     Write-Host ""
     Write-Host "  Start manually:" -ForegroundColor White
     foreach ($svc in $SERVICES) {
@@ -205,21 +268,23 @@ if ($StartServices) {
     }
 }
 
-# ─── Summary ─────────────────────────────────────────────────────────────────
+# =========================================================================
+# Summary
+# =========================================================================
 
 Write-Host ""
-Write-Host "═══════════════════════════════════════════════" -ForegroundColor Cyan
-Write-Host "  Reddit Clone — Setup Complete" -ForegroundColor Cyan
-Write-Host "═══════════════════════════════════════════════" -ForegroundColor Cyan
+Write-Host "=================================================" -ForegroundColor Cyan
+Write-Host "  Reddit Clone - Setup Complete" -ForegroundColor Cyan
+Write-Host "=================================================" -ForegroundColor Cyan
 Write-Host ""
 Write-Host "  Service         Port   Docs" -ForegroundColor White
-Write-Host "  ─────────────────────────────────────────" -ForegroundColor DarkGray
+Write-Host "  -----------------------------------------" -ForegroundColor DarkGray
 foreach ($svc in $SERVICES) {
     Write-Host ("  {0,-14}  {1}    http://localhost:{1}/docs" -f $svc.Name, $svc.Port) -ForegroundColor Green
 }
 Write-Host ""
 Write-Host "  Infra" -ForegroundColor White
-Write-Host "  ─────────────────────────────────────────" -ForegroundColor DarkGray
+Write-Host "  -----------------------------------------" -ForegroundColor DarkGray
 Write-Host "  Postgres      localhost:5433" -ForegroundColor Green
 Write-Host "  Redis         localhost:6379" -ForegroundColor Green
 Write-Host "  RabbitMQ UI   http://localhost:15672  (guest / guest)" -ForegroundColor Green
