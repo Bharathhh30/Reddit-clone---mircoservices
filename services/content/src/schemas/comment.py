@@ -1,0 +1,39 @@
+from __future__ import annotations
+import uuid
+from datetime import datetime
+from typing import Optional, List
+from pydantic import BaseModel, field_validator
+
+
+class CommentCreate(BaseModel):
+    content: str
+    post_id: uuid.UUID
+    parent_id: Optional[uuid.UUID] = None
+
+
+class CommentUpdate(BaseModel):
+    content: str
+
+    @field_validator("content")
+    @classmethod
+    def content_not_empty(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError("content cannot be empty")
+        return v
+
+
+class CommentResponse(BaseModel):
+    id: uuid.UUID
+    content: str
+    post_id: uuid.UUID
+    author_id: Optional[uuid.UUID]
+    parent_id: Optional[uuid.UUID]
+    path: str
+    depth: int
+    vote_score: int
+    is_deleted: bool
+    is_edited: bool
+    created_at: datetime
+    replies: List["CommentResponse"] = []
+
+    model_config = {"from_attributes": True}

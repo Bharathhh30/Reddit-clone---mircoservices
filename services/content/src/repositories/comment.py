@@ -1,0 +1,46 @@
+import uuid
+from typing import Optional, List
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select, desc
+from ..models.comment import Comment
+
+
+class CommentRepository:
+    def __init__(self, db: AsyncSession):
+        self.db = db
+
+    async def create(self, **kwargs) -> Comment:
+        comment = Comment(**kwargs)
+        self.db.add(comment)
+        await self.db.flush()
+        await self.db.refresh(comment)
+        return comment
+
+    async def get_by_id(self, comment_id: uuid.UUID) -> Optional[Comment]:
+        result = await self.db.execute(
+            select(Comment).where(Comment.id == comment_id)
+        )
+        return result.scalar_one_or_none()
+
+    async def list_by_post(self, post_id: uuid.UUID) -> List[Comment]:
+        result = await self.db.execute(
+            select(Comment)
+            .where(Comment.post_id == post_id)
+            .order_by(Comment.path)
+        )
+        return list(result.scalars().all())
+
+    async def update(self, comment: Comment, **kwargs) -> Comment:
+        for key, value in kwargs.items():
+            setattr(comment, key, value)
+        await self.db.flush()
+        await self.db.refresh(comment)
+        return comment
+
+    async def soft_delete(self, comment: Comment) -> Comment:
+        comment.is_deleted = True
+        comment.content = "[deleted]"
+        comment.author_id = None
+        await self.db.flush()
+        await self.db.refresh(comment)
+        return comment

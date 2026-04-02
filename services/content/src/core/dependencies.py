@@ -1,0 +1,53 @@
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import Depends, HTTPException
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from jose import JWTError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from .security import decode_token
+from ..database import get_db
+from ..services.post import PostService
+from ..services.comment import CommentService
+from ..services.vote import VoteService
+
+http_bearer = HTTPBearer()
+db_dependency = Annotated[AsyncSession, Depends(get_db)]
+
+
+async def get_current_user(
+    credentials: HTTPAuthorizationCredentials = Depends(http_bearer),
+) -> UUID:
+    try:
+        payload = decode_token(credentials.credentials)
+        user_id: str | None = payload.get("sub")
+        if not user_id:
+            raise HTTPException(status_code=401, detail="Could not validate user")
+        return UUID(user_id)
+    except JWTError:
+        raise HTTPException(status_code=401, detail="Could not validate user")
+
+
+async def get_post_service(db: db_dependency) -> PostService:
+    return PostService(db)
+
+
+async def get_comment_service(db: db_dependency) -> CommentService:
+    return CommentService(db)
+
+
+async def get_vote_service(db: db_dependency) -> VoteService:
+    return VoteService(db)
+
+
+current_user_dependency = Annotated[UUID, Depends(get_current_user)]
+post_service_dependency = Annotated[PostService, Depends(get_post_service)]
+comment_service_dependency = Annotated[CommentService, Depends(get_comment_service)]
+vote_service_dependency = Annotated[VoteService, Depends(get_vote_service)]
+
+# Short aliases
+CurrentUser = current_user_dependency
+PostServiceDep = post_service_dependency
+CommentServiceDep = comment_service_dependency
+VoteServiceDep = vote_service_dependency

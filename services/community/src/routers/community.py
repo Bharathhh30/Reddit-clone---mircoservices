@@ -136,3 +136,13 @@ async def get_ban_status(
     service: community_service_dependency,
 ):
     return await service.get_ban_status(community_id, user_id)
+
+
+@router.get("/{community_id}/members/{user_id}", response_model=Optional[CommunityMemberResponse])
+async def get_member(
+    community_id: UUID,
+    user_id: UUID,
+    service: community_service_dependency,
+):
+    """Internal service-to-service endpoint — no auth required."""
+    return await service.get_member(community_id, user_id)

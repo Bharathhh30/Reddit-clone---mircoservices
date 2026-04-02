@@ -1,0 +1,90 @@
+import uuid
+from typing import Optional, List
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select, desc
+from ..models.post import Post
+
+
+class PostRepository:
+    def __init__(self, db: AsyncSession):
+        self.db = db
+
+    async def create(self, **kwargs) -> Post:
+        post = Post(**kwargs)
+        self.db.add(post)
+        await self.db.flush()
+        await self.db.refresh(post)
+        return post
+
+    async def get_by_id(self, post_id: uuid.UUID) -> Optional[Post]:
+        result = await self.db.execute(select(Post).where(Post.id == post_id))
+        return result.scalar_one_or_none()
+
+    async def list_by_community(
+        self, community_id: uuid.UUID, limit: int = 20, offset: int = 0
+    ) -> List[Post]:
+        result = await self.db.execute(
+            select(Post)
+            .where(Post.community_id == community_id, Post.is_removed == False)
+            .order_by(desc(Post.created_at))
+            .limit(limit)
+            .offset(offset)
+        )
+        return list(result.scalars().all())
+
+    async def list_by_author(
+        self, author_id: uuid.UUID, limit: int = 20, offset: int = 0
+    ) -> List[Post]:
+        result = await self.db.execute(
+            select(Post)
+            .where(Post.author_id == author_id, Post.is_removed == False)
+            .order_by(desc(Post.created_at))
+            .limit(limit)
+            .offset(offset)
+        )
+        return list(result.scalars().all())
+
+    async def list_feed(self, limit: int = 20, offset: int = 0) -> List[Post]:
+        result = await self.db.execute(
+            select(Post)
+            .where(Post.is_removed == False)
+            .order_by(desc(Post.vote_score), desc(Post.created_at))
+            .limit(limit)
+            .offset(offset)
+        )
+        return list(result.scalars().all())
+
+    async def list_removed_by_community(
+        self, community_id: uuid.UUID, limit: int = 20, offset: int = 0
+    ) -> List[Post]:
+        result = await self.db.execute(
+            select(Post)
+            .where(Post.community_id == community_id, Post.is_removed == True)
+            .order_by(desc(Post.updated_at))
+            .limit(limit)
+            .offset(offset)
+        )
+        return list(result.scalars().all())
+
+    async def update(self, post: Post, **kwargs) -> Post:
+        for key, value in kwargs.items():
+            setattr(post, key, value)
+        await self.db.flush()
+        await self.db.refresh(post)
+        return post
+
+    async def delete(self, post: Post) -> None:
+        await self.db.delete(post)
+        await self.db.flush()
+
+    async def increment_comment_count(self, post_id: uuid.UUID) -> None:
+        post = await self.get_by_id(post_id)
+        if post:
+            post.comment_count += 1
+            await self.db.flush()
+
+    async def decrement_comment_count(self, post_id: uuid.UUID) -> None:
+        post = await self.get_by_id(post_id)
+        if post and post.comment_count > 0:
+            post.comment_count -= 1
+            await self.db.flush()

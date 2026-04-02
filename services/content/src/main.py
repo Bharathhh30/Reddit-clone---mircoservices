@@ -1,0 +1,31 @@
+import logging
+from contextlib import asynccontextmanager
+from fastapi import FastAPI
+
+from .database import engine, Base
+from .routers import post_router, comment_router, vote_router, feed_router
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Tables are managed by Alembic — skip create_all in production
+    logger.info("Content service starting up")
+    yield
+    await engine.dispose()
+    logger.info("Content service shut down")
+
+
+app = FastAPI(title="Content Service", lifespan=lifespan)
+
+app.include_router(post_router)
+app.include_router(comment_router)
+app.include_router(vote_router)
+app.include_router(feed_router)
+
+
+@app.get("/health")
+async def health():
+    return {"status": "ok"}

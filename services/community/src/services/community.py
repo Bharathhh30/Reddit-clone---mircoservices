@@ -220,3 +220,7 @@ class CommunityService:
                 raise HTTPException(status_code=403, detail="Not a member of this private community")
 
         return await self.member_repo.get_all(community_id)
+
+    async def get_member(self, community_id: uuid.UUID, user_id: uuid.UUID):
+        """Service-to-service: check if a user is a member. Returns member or None."""
+        return await self.member_repo.get(user_id, community_id)

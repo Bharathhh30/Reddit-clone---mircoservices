@@ -1,21 +1,18 @@
 import asyncio
+import sys
+import os
 from logging.config import fileConfig
 
 from sqlalchemy.ext.asyncio import async_engine_from_config
 from sqlalchemy import pool
 from alembic import context
 
+# Ensure services/auth/ is first on sys.path
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
 from src.database import Base
 from src.core.config import settings
-
-# Import all models so alembic can detect them
 from src.models import user, email_token, refresh_token  # noqa: F401
-
-def get_db_url():
-    url = settings.DATABASE_URL
-    if url.startswith("postgresql+asyncpg://"):
-        url.replace("postgresql+asyncpg://", "postgresql+psycopg://", 1)
-    return url
 
 config = context.config
 
@@ -23,7 +20,7 @@ if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
 # Override sqlalchemy.url from settings (reads .env)
-config.set_main_option("sqlalchemy.url", get_db_url())
+config.set_main_option("sqlalchemy.url", settings.DATABASE_URL)
 
 target_metadata = Base.metadata
 

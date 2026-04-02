@@ -1,8 +1,8 @@
-"""initial schema
+"""create auth table
 
-Revision ID: 969a87954318
+Revision ID: 22dfed2b724b
 Revises: 
-Create Date: 2026-04-01 14:50:20.610027
+Create Date: 2026-04-01 18:48:45.716536
 
 """
 from typing import Sequence, Union
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 
 
 # revision identifiers, used by Alembic.
-revision: str = '969a87954318'
+revision: str = '22dfed2b724b'
 down_revision: Union[str, None] = None
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
@@ -52,7 +52,7 @@ def upgrade() -> None:
     )
     op.create_table('refresh_tokens',
     sa.Column('id', sa.UUID(), nullable=False),
-    sa.Column('token', sa.String(length=64), nullable=False),
+    sa.Column('token', sa.String(length=512), nullable=False),
     sa.Column('user_id', sa.UUID(), nullable=False),
     sa.Column('expires_at', sa.DateTime(timezone=True), nullable=False),
     sa.Column('is_revoked', sa.Boolean(), nullable=False),

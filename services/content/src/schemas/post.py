@@ -1,0 +1,51 @@
+from __future__ import annotations
+import uuid
+from datetime import datetime
+from typing import Optional
+from pydantic import BaseModel
+from ..core.enums import PostType
+
+
+class PostCreate(BaseModel):
+    title: str
+    body: Optional[str] = None
+    media_url: Optional[str] = None
+    link_url: Optional[str] = None
+    community_id: uuid.UUID
+
+    model_config = {
+        "json_schema_extra": {
+            "example": {
+                "title": "My first post",
+                "body": "Hello world",
+                "media_url": "link",
+                "link_url": "link",
+                "community_id": "00000000-0000-0000-0000-000000000001",
+            }
+        }
+    }
+
+
+class PostUpdate(BaseModel):
+    title: Optional[str] = None
+    body: Optional[str] = None
+    media_url: Optional[str] = None
+    link_url: Optional[str] = None
+
+
+class PostResponse(BaseModel):
+    id: uuid.UUID
+    title: str
+    body: Optional[str]
+    media_url: Optional[str]
+    link_url: Optional[str]
+    post_type: PostType
+    community_id: uuid.UUID
+    author_id: uuid.UUID
+    vote_score: int
+    comment_count: int
+    is_removed: bool
+    created_at: datetime
+    updated_at: datetime
+
+    model_config = {"from_attributes": True}
