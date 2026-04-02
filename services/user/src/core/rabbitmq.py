@@ -1,15 +1,52 @@
 import asyncio
 import json
 import logging
+import uuid
+from datetime import datetime, timezone
 from uuid import UUID
 
 import aio_pika
 
 from .config import settings
 from ..database import SessionLocal
-from ..services.user import UserProfileService
 
 logger = logging.getLogger(__name__)
+
+
+async def _publish(queue: str, payload: dict) -> None:
+    connection = await aio_pika.connect_robust(settings.RABBITMQ_URL)
+    async with connection:
+        channel = await connection.channel()
+        await channel.declare_queue(queue, durable=True)
+        await channel.default_exchange.publish(
+            aio_pika.Message(
+                body=json.dumps(payload).encode(),
+                delivery_mode=aio_pika.DeliveryMode.PERSISTENT,
+            ),
+            routing_key=queue,
+        )
+        logger.info(f"Published to {queue}: {payload}")
+
+
+async def publish_user_updated(
+    user_id: str,
+    username: str,
+    name: str | None,
+    avatar_url: str | None,
+    about: str | None,
+) -> None:
+    await _publish(
+        "user.updated",
+        {
+            "event_id": str(uuid.uuid4()),
+            "user_id": user_id,
+            "username": username,
+            "name": name,
+            "avatar_url": avatar_url,
+            "about": about,
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        },
+    )
 
 
 async def _process_message(message: aio_pika.abc.AbstractIncomingMessage) -> None:
@@ -17,6 +54,7 @@ async def _process_message(message: aio_pika.abc.AbstractIncomingMessage) -> Non
         try:
             data = json.loads(message.body)
             async with SessionLocal() as db:
+                from ..services.user import UserProfileService  # lazy — avoids circular import
                 service = UserProfileService(db)
                 await service.create_profile(
                     user_id=UUID(data["user_id"]),
@@ -25,7 +63,7 @@ async def _process_message(message: aio_pika.abc.AbstractIncomingMessage) -> Non
                 )
             logger.info(f"Created profile for user {data['username']}")
         except Exception as e:
-            logger.error(f"Failed to process user.registered: {e}")
+            logger.error(f"Failed to process user.created: {e}")
 
 
 async def start_user_registered_consumer() -> None:
@@ -35,8 +73,8 @@ async def start_user_registered_consumer() -> None:
             async with connection:
                 channel = await connection.channel()
                 await channel.set_qos(prefetch_count=1)
-                queue = await channel.declare_queue("user.registered", durable=True)
-                logger.info("RabbitMQ consumer started — listening on user.registered")
+                queue = await channel.declare_queue("user.created", durable=True)
+                logger.info("RabbitMQ consumer started — listening on user.created")
                 async with queue.iterator() as queue_iter:
                     async for message in queue_iter:
                         await _process_message(message)

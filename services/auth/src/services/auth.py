@@ -12,7 +12,7 @@ from ..repositories.email_token import EmailTokenRepository
 from ..repositories.refresh_token import RefreshTokenRepository
 from ..schemas.auth import RegisterRequest, UserResponse, MessageResponse, LoginRequest, TokenResponse
 from ..core.security import hash_password, verify_password, create_access_token, create_refresh_token
-from ..core.rabbitmq import publish_user_registered
+from ..core.rabbitmq import publish_user_created
 
 
 class AuthService:
@@ -53,8 +53,18 @@ class AuthService:
         body = f"Verify your email: http://localhost:8001/auth/verify-email?token={token}"
         await self._send_email(user.email, "Email Verification", body)
 
-        # Publish user.registered event to RabbitMQ
-        await publish_user_registered(str(user.id), user.username, user.name)
+        # Publish user.created event to RabbitMQ
+        await publish_user_created(
+            user_id=str(user.id),
+            username=user.username,
+            name=user.name,
+            email=user.email,
+            avatar_url=user.avatar_url,
+            about=user.about,
+            karma=user.karma,
+            role=user.role.value,
+            created_at=user.created_at.isoformat(),
+        )
 
         return UserResponse.model_validate(user)
 

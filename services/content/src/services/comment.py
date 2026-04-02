@@ -8,6 +8,7 @@ from ..repositories.post import PostRepository
 from ..schemas.comment import CommentCreate, CommentUpdate, CommentResponse
 from ..core.utils import build_comment_tree
 from ..core.community_client import check_community_ban
+from ..core.rabbitmq import publish_comment_created
 
 
 class CommentService:
@@ -34,6 +35,7 @@ class CommentService:
 
         depth = 0
         path = ""
+        parent = None
 
         if data.parent_id:
             parent = await self.comment_repo.get_by_id(data.parent_id)
@@ -70,6 +72,19 @@ class CommentService:
 
         await self.post_repo.increment_comment_count(data.post_id)
         await self.db.commit()
+
+        await publish_comment_created(
+            comment_id=str(comment.id),
+            body=comment.content,
+            post_id=str(post.id),
+            post_title=post.title,
+            author_id=str(author_id),
+            post_author_id=str(post.author_id),
+            parent_id=str(data.parent_id) if data.parent_id else None,
+            parent_author_id=str(parent.author_id) if parent else None,
+            community_id=str(post.community_id),
+            created_at=comment.created_at.isoformat(),
+        )
 
         resp = CommentResponse.model_validate(comment)
         resp.replies = []

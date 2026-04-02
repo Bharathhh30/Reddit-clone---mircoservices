@@ -8,6 +8,7 @@ from ..repositories.comment import CommentRepository
 from ..schemas.vote import VoteCreate, VoteResponse, VoteActionResponse
 from ..core.enums import VoteType, VoteValue
 from ..core.community_client import check_community_ban
+from ..core.rabbitmq import publish_vote_cast
 
 
 class VoteService:
@@ -64,6 +65,14 @@ class VoteService:
             target.vote_score += data.value.value
             await self.db.commit()
             await self.db.refresh(target)
+            await publish_vote_cast(
+                action="created",
+                target_id=str(data.target_id),
+                target_type=data.target_type.value,
+                voter_id=str(user_id),
+                target_author_id=str(target.author_id),
+                value=data.value.value,
+            )
             new_vote = await self.vote_repo.get_vote(user_id, data.target_id, data.target_type)
             return VoteActionResponse(
                 action="created",
@@ -78,6 +87,14 @@ class VoteService:
             target.vote_score -= previous
             await self.db.commit()
             await self.db.refresh(target)
+            await publish_vote_cast(
+                action="removed",
+                target_id=str(data.target_id),
+                target_type=data.target_type.value,
+                voter_id=str(user_id),
+                target_author_id=str(target.author_id),
+                value=data.value.value,
+            )
             return VoteActionResponse(
                 action="removed",
                 vote_score=target.vote_score,
@@ -92,6 +109,14 @@ class VoteService:
             target.vote_score += karma_delta
             await self.db.commit()
             await self.db.refresh(target)
+            await publish_vote_cast(
+                action="flipped",
+                target_id=str(data.target_id),
+                target_type=data.target_type.value,
+                voter_id=str(user_id),
+                target_author_id=str(target.author_id),
+                value=data.value.value,
+            )
             updated = await self.vote_repo.get_vote(user_id, data.target_id, data.target_type)
             return VoteActionResponse(
                 action="flipped",

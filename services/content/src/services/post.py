@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..repositories.post import PostRepository
 from ..schemas.post import PostCreate, PostUpdate, PostResponse
 from ..core.community_client import check_community_ban, check_community_membership
-from ..core.rabbitmq import publish_post_created
+from ..core.rabbitmq import publish_post_created, publish_post_updated
 from ..core.enums import PostType
 
 
@@ -51,9 +51,12 @@ class PostService:
 
         await publish_post_created(
             post_id=str(post.id),
-            community_id=str(post.community_id),
-            author_id=str(post.author_id),
             title=post.title,
+            body=post.body,
+            post_type=post.post_type.value,
+            author_id=str(post.author_id),
+            community_id=str(post.community_id),
+            created_at=post.created_at.isoformat(),
         )
 
         return PostResponse.model_validate(post)
@@ -94,6 +97,14 @@ class PostService:
         updates = data.model_dump(exclude_none=True)
         post = await self.repo.update(post, **updates)
         await self.db.commit()
+
+        await publish_post_updated(
+            post_id=str(post.id),
+            title=post.title,
+            body=post.body,
+            updated_at=post.updated_at.isoformat(),
+        )
+
         return PostResponse.model_validate(post)
 
     async def delete_post(self, post_id: uuid.UUID, user_id: uuid.UUID) -> None:

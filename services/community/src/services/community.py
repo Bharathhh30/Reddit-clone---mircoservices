@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.enums import CommunityRole, CommunityType
 from ..core.utils import generate_slug
-from ..core.rabbitmq import publish_community_created
+from ..core.rabbitmq import publish_community_created, publish_community_updated, publish_member_banned, publish_member_unbanned, publish_member_joined, publish_member_left
 from ..repositories.community import CommunityRepository
 from ..repositories.community_member import CommunityMemberRepository
 from ..repositories.community_ban import CommunityBanRepository
@@ -48,7 +48,15 @@ class CommunityService:
         await self.db.commit()
         await self.db.refresh(community)
 
-        await publish_community_created(str(community.id), community.slug, str(creator_id))
+        await publish_community_created(
+            community_id=str(community.id),
+            name=community.title,
+            slug=community.slug,
+            description=community.description,
+            community_type=community.community_type.value,
+            creator_id=str(creator_id),
+            created_at=community.created_at.isoformat(),
+        )
         return community
 
     async def update_community(self, community_id: uuid.UUID, data: CommunityUpdate, current_user_id: uuid.UUID):
@@ -65,7 +73,16 @@ class CommunityService:
                 raise HTTPException(status_code=400, detail="Title already taken")
             data.slug = new_slug
 
-        return await self.repo.update(community_id, data)
+        updated = await self.repo.update(community_id, data)
+        if updated:
+            await publish_community_updated(
+                community_id=str(updated.id),
+                name=updated.title,
+                slug=updated.slug,
+                description=updated.description,
+                updated_at=updated.updated_at.isoformat(),
+            )
+        return updated
 
     async def delete_community(self, community_id: uuid.UUID, current_user_id: uuid.UUID):
         community = await self.repo.get_by_id(community_id)
@@ -93,6 +110,10 @@ class CommunityService:
         community.member_count += 1
         await self.db.commit()
         await self.db.refresh(community)
+        await publish_member_joined(
+            community_id=str(community_id),
+            user_id=str(user_id),
+        )
         return community
 
     async def leave_community(self, community_id: uuid.UUID, user_id: uuid.UUID):
@@ -110,6 +131,10 @@ class CommunityService:
         community.member_count -= 1
         await self.db.commit()
         await self.db.refresh(community)
+        await publish_member_left(
+            community_id=str(community_id),
+            user_id=str(user_id),
+        )
         return community
 
     async def update_member_role(self, community_id: uuid.UUID, target_user_id: uuid.UUID, role: CommunityRole, current_user_id: uuid.UUID):
@@ -153,6 +178,17 @@ class CommunityService:
         await self.ban_repo.create(target_user_id, community_id, current_user_id, permanent_until, reason="Removed from community")
         community.member_count -= 1
         await self.db.commit()
+        await publish_member_left(
+            community_id=str(community_id),
+            user_id=str(target_user_id),
+        )
+        await publish_member_banned(
+            community_id=str(community_id),
+            user_id=str(target_user_id),
+            banned_by=str(current_user_id),
+            reason="Removed from community",
+            banned_until=permanent_until.isoformat(),
+        )
         await self.db.refresh(community)
         return {"message": f"User {target_user_id} has been removed from the community", "community": community}
 
@@ -181,7 +217,15 @@ class CommunityService:
             raise HTTPException(status_code=400, detail="User is already banned")
 
         banned_until = datetime.now(timezone.utc) + timedelta(days=7)
-        return await self.ban_repo.create(target_user_id, community_id, current_user_id, banned_until, reason)
+        ban = await self.ban_repo.create(target_user_id, community_id, current_user_id, banned_until, reason)
+        await publish_member_banned(
+            community_id=str(community_id),
+            user_id=str(target_user_id),
+            banned_by=str(current_user_id),
+            reason=reason,
+            banned_until=banned_until.isoformat(),
+        )
+        return ban
 
     async def unban_member(
         self,
@@ -200,6 +244,10 @@ class CommunityService:
         removed = await self.ban_repo.delete(target_user_id, community_id)
         if not removed:
             raise HTTPException(status_code=404, detail="No active ban found for this user")
+        await publish_member_unbanned(
+            community_id=str(community_id),
+            user_id=str(target_user_id),
+        )
 
     async def get_ban_status(self, community_id: uuid.UUID, user_id: uuid.UUID):
         """Called by Post/Comment/Vote services to check if a user is banned."""
