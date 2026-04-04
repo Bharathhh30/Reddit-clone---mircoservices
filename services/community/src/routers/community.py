@@ -13,6 +13,7 @@ from ..schemas.community import (
     CommunityResponse,
     CommunityUpdate,
     MessageResponse,
+    RemoveMemberRequest,
     RemoveMemberResponse,
     UpdateMemberRoleRequest,
 )
@@ -26,12 +27,30 @@ async def create_community(
     user: current_user_dependency,
     service: community_service_dependency,
 ):
-    return await service.create_community(data, user)
+    return await service.create_community(data, user.id, user.username, user.avatar_url)
 
 
 @router.get("/", response_model=List[CommunityResponse])
 async def list_communities(service: community_service_dependency):
     return await service.get_all()
+
+
+@router.get("/my-memberships", response_model=List[CommunityMemberResponse])
+async def my_memberships(
+    user: current_user_dependency,
+    service: community_service_dependency,
+):
+    return await service.get_my_memberships(user.id)
+
+
+@router.get("/user/{user_id}/community-ids", response_model=List[str])
+async def get_user_community_ids(
+    user_id: UUID,
+    service: community_service_dependency,
+):
+    """Internal endpoint: returns community IDs for a user (used by content service)."""
+    members = await service.get_my_memberships(user_id)
+    return [str(m.community_id) for m in members]
 
 
 @router.get("/{slug}", response_model=CommunityResponse)
@@ -46,7 +65,7 @@ async def update_community(
     user: current_user_dependency,
     service: community_service_dependency,
 ):
-    return await service.update_community(community_id, data, user)
+    return await service.update_community(community_id, data, user.id)
 
 
 @router.delete("/{community_id}", response_model=MessageResponse)
@@ -55,7 +74,7 @@ async def delete_community(
     user: current_user_dependency,
     service: community_service_dependency,
 ):
-    await service.delete_community(community_id, user)
+    await service.delete_community(community_id, user.id)
     return MessageResponse(message="Community deleted")
 
 
@@ -65,7 +84,7 @@ async def join_community(
     user: current_user_dependency,
     service: community_service_dependency,
 ):
-    return await service.join_community(community_id, user)
+    return await service.join_community(community_id, user.id, user.username, user.avatar_url)
 
 
 @router.delete("/{community_id}/leave", response_model=CommunityResponse)
@@ -74,7 +93,7 @@ async def leave_community(
     user: current_user_dependency,
     service: community_service_dependency,
 ):
-    return await service.leave_community(community_id, user)
+    return await service.leave_community(community_id, user.id)
 
 
 @router.get("/{community_id}/members", response_model=List[CommunityMemberResponse])
@@ -83,7 +102,7 @@ async def get_members(
     user: current_user_dependency,
     service: community_service_dependency,
 ):
-    return await service.get_all_members(community_id, user)
+    return await service.get_all_members(community_id, user.id)
 
 
 @router.put("/{community_id}/members/{target_user_id}/role", response_model=CommunityMemberResponse)
@@ -94,17 +113,18 @@ async def update_member_role(
     user: current_user_dependency,
     service: community_service_dependency,
 ):
-    return await service.update_member_role(community_id, target_user_id, data.role, user)
+    return await service.update_member_role(community_id, target_user_id, data.role, user.id, actor_username=user.username)
 
 
-@router.delete("/{community_id}/members/{target_user_id}", response_model=RemoveMemberResponse)
+@router.post("/{community_id}/members/{target_user_id}/remove", response_model=RemoveMemberResponse)
 async def remove_member(
     community_id: UUID,
     target_user_id: UUID,
+    data: RemoveMemberRequest,
     user: current_user_dependency,
     service: community_service_dependency,
 ):
-    return await service.remove_member(community_id, target_user_id, user)
+    return await service.remove_member(community_id, target_user_id, user.id, reason=data.reason)
 
 
 @router.post("/{community_id}/members/{target_user_id}/ban", response_model=BanResponse, status_code=201)
@@ -115,7 +135,7 @@ async def ban_member(
     user: current_user_dependency,
     service: community_service_dependency,
 ):
-    return await service.ban_member(community_id, target_user_id, user, data.reason)
+    return await service.ban_member(community_id, target_user_id, user.id, data.reason)
 
 
 @router.delete("/{community_id}/members/{target_user_id}/ban", response_model=MessageResponse)
@@ -125,7 +145,7 @@ async def unban_member(
     user: current_user_dependency,
     service: community_service_dependency,
 ):
-    await service.unban_member(community_id, target_user_id, user)
+    await service.unban_member(community_id, target_user_id, user.id)
     return MessageResponse(message="User unbanned successfully")
 
 
@@ -138,6 +158,15 @@ async def get_ban_status(
     return await service.get_ban_status(community_id, user_id)
 
 
+@router.get("/{community_id}/banned", response_model=List[BanResponse])
+async def get_banned_members(
+    community_id: UUID,
+    user: current_user_dependency,
+    service: community_service_dependency,
+):
+    return await service.get_banned_members(community_id, user.id)
+
+
 @router.get("/{community_id}/members/{user_id}", response_model=Optional[CommunityMemberResponse])
 async def get_member(
     community_id: UUID,
@@ -146,3 +175,32 @@ async def get_member(
 ):
     """Internal service-to-service endpoint — no auth required."""
     return await service.get_member(community_id, user_id)
+
+
+@router.get("/{community_id}/pending", response_model=List[CommunityMemberResponse])
+async def get_pending_requests(
+    community_id: UUID,
+    user: current_user_dependency,
+    service: community_service_dependency,
+):
+    return await service.get_pending_requests(community_id, user.id)
+
+
+@router.post("/{community_id}/pending/{target_user_id}/approve", response_model=CommunityResponse)
+async def approve_request(
+    community_id: UUID,
+    target_user_id: UUID,
+    user: current_user_dependency,
+    service: community_service_dependency,
+):
+    return await service.approve_request(community_id, target_user_id, user.id)
+
+
+@router.delete("/{community_id}/pending/{target_user_id}/reject", response_model=MessageResponse)
+async def reject_request(
+    community_id: UUID,
+    target_user_id: UUID,
+    user: current_user_dependency,
+    service: community_service_dependency,
+):
+    return await service.reject_request(community_id, target_user_id, user.id)

@@ -1,11 +1,12 @@
 import uuid
 from datetime import datetime
+from typing import Optional
 
-from sqlalchemy import DateTime, ForeignKey, UniqueConstraint, Enum as SAEnum, func
+from sqlalchemy import DateTime, ForeignKey, String, UniqueConstraint, Enum as SAEnum, func
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
-from ..core.enums import CommunityRole
+from ..core.enums import CommunityRole, MemberStatus
 from ..database import Base
 
 
@@ -28,6 +29,11 @@ class CommunityMember(Base):
     role: Mapped[CommunityRole] = mapped_column(
         SAEnum(CommunityRole), default=CommunityRole.MEMBER, nullable=False
     )
+    status: Mapped[MemberStatus] = mapped_column(
+        SAEnum(MemberStatus), default=MemberStatus.ACTIVE, nullable=False
+    )
+    username: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
+    avatar_url: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
     joined_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

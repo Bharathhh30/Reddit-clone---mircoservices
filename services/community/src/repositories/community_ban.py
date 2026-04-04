@@ -19,6 +19,7 @@ class CommunityBanRepository:
         banned_by: uuid.UUID,
         banned_until: datetime,
         reason: Optional[str] = None,
+        username: Optional[str] = None,
     ) -> CommunityBan:
         ban = CommunityBan(
             user_id=user_id,
@@ -26,6 +27,7 @@ class CommunityBanRepository:
             banned_by=banned_by,
             banned_until=banned_until,
             reason=reason,
+            username=username,
         )
         self.db.add(ban)
         await self.db.commit()
@@ -53,6 +55,20 @@ class CommunityBanRepository:
         ban.revoked_at = datetime.now(timezone.utc)
         await self.db.commit()
         return True
+
+    async def get_all_active_bans(self, community_id: uuid.UUID) -> list[CommunityBan]:
+        now = datetime.now(timezone.utc)
+        result = await self.db.execute(
+            select(CommunityBan).where(
+                and_(
+                    CommunityBan.community_id == community_id,
+                    CommunityBan.banned_until > now,
+                    CommunityBan.revoked_at.is_(None),
+                    ~CommunityBan.reason.like("[REMOVED]%"),
+                )
+            ).order_by(CommunityBan.created_at.desc())
+        )
+        return list(result.scalars().all())
 
     async def get_ban_count(self, user_id: uuid.UUID, community_id: uuid.UUID) -> int:
         result = await self.db.execute(

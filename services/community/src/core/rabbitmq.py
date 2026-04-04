@@ -69,10 +69,12 @@ async def publish_member_banned(
     banned_by: str,
     reason: str | None,
     banned_until: str,
+    community_name: str = "",
 ) -> None:
     await _publish("community.member_banned", {
         "event_id": str(_uuid.uuid4()),
         "community_id": community_id,
+        "community_name": community_name,
         "user_id": user_id,
         "banned_by": banned_by,
         "reason": reason,
@@ -83,11 +85,15 @@ async def publish_member_banned(
 async def publish_member_unbanned(
     community_id: str,
     user_id: str,
+    community_name: str = "",
+    unbanned_by: str = "",
 ) -> None:
     await _publish("community.member_unbanned", {
         "event_id": str(_uuid.uuid4()),
         "community_id": community_id,
+        "community_name": community_name,
         "user_id": user_id,
+        "unbanned_by": unbanned_by,
     })
 
 
@@ -104,4 +110,43 @@ async def publish_member_left(community_id: str, user_id: str) -> None:
         "event_id": str(_uuid.uuid4()),
         "community_id": community_id,
         "user_id": user_id,
+    })
+
+
+async def publish_member_removed(
+    community_id: str,
+    community_name: str,
+    user_id: str,
+    removed_by: str,
+    reason: str,
+) -> None:
+    await _publish("community.member_removed", {
+        "event_id": str(_uuid.uuid4()),
+        "community_id": community_id,
+        "community_name": community_name,
+        "user_id": user_id,
+        "removed_by": removed_by,
+        "reason": reason,
+    })
+
+
+async def publish_join_approved(community_id: str, community_name: str, user_id: str) -> None:
+    await _publish("community.join_approved", {
+        "event_id": str(_uuid.uuid4()),
+        "community_id": community_id,
+        "community_name": community_name,
+        "user_id": user_id,
+    })
+
+
+async def publish_role_updated(community_id: str, community_name: str, user_id: str, old_role: str, new_role: str, actor_id: str = "", actor_username: str = "") -> None:
+    await _publish("community.role_updated", {
+        "event_id": str(_uuid.uuid4()),
+        "community_id": community_id,
+        "community_name": community_name,
+        "user_id": user_id,
+        "old_role": old_role,
+        "new_role": new_role,
+        "actor_id": actor_id,
+        "actor_username": actor_username,
     })

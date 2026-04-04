@@ -22,6 +22,7 @@ class CommunityBan(Base):
         nullable=False,
     )
     banned_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    username: Mapped[str | None] = mapped_column(String, nullable=True)
     reason: Mapped[str | None] = mapped_column(String, nullable=True)
     banned_until: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, default=None)

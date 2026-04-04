@@ -4,7 +4,7 @@ from typing import Optional
 
 from pydantic import BaseModel, ConfigDict
 
-from ..core.enums import CommunityRole, CommunityType
+from ..core.enums import CommunityRole, CommunityType, MemberStatus
 
 
 class CommunityCreate(BaseModel):
@@ -52,6 +52,9 @@ class CommunityMemberResponse(BaseModel):
     user_id: uuid.UUID
     community_id: uuid.UUID
     role: CommunityRole
+    status: MemberStatus = MemberStatus.ACTIVE
+    username: Optional[str] = None
+    avatar_url: Optional[str] = None
     joined_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
@@ -65,11 +68,16 @@ class BanMemberRequest(BaseModel):
     reason: Optional[str] = None
 
 
+class RemoveMemberRequest(BaseModel):
+    reason: Optional[str] = None
+
+
 class BanResponse(BaseModel):
     id: uuid.UUID
     user_id: uuid.UUID
     community_id: uuid.UUID
     banned_by: uuid.UUID
+    username: Optional[str] = None
     reason: Optional[str] = None
     banned_until: datetime
     revoked_at: Optional[datetime] = None
@@ -89,4 +97,5 @@ class RemoveMemberResponse(BaseModel):
 
 class BanStatusResponse(BaseModel):
     is_banned: bool
+    is_removed: bool = False
     ban: Optional[BanResponse] = None
