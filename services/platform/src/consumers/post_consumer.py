@@ -99,12 +99,3 @@ async def start_post_created_consumer() -> None:
 
 async def start_post_updated_consumer() -> None:
     await _run_consumer("post.updated", _handle_post_updated, "post.updated")
-
-
-
-async def start_post_created_consumer() -> None:
-    await _run_consumer("post.created", _handle_post_created, "post.created")
-
-
-async def start_post_updated_consumer() -> None:
-    await _run_consumer("post.updated", _handle_post_updated, "post.updated")

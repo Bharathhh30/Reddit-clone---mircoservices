@@ -40,14 +40,6 @@ class DashboardService:
         user = await self.repo.get_user_search(user_id)
         community = await self.repo.get_community_search(community_id)
 
-        if not community:
-            raise HTTPException(status_code=404, detail="Community not found")
-
-        is_admin = user and user.role == "ADMIN"
-        is_creator = community.creator_id == user_id
-        if not is_admin and not is_creator:
-            raise HTTPException(status_code=403, detail="Moderator access required")
-
         stats = await self.repo.get_community_stats(community_id)
         recent_posts = await self.repo.get_recent_posts(community_id, limit=5)
         active_bans = await self.repo.get_active_bans(community_id)

@@ -15,7 +15,7 @@ class NotificationService:
         self, user_id: UUID, skip: int, limit: int
     ) -> list[NotificationResponse]:
         rows = await self.repo.list_for_user(user_id, skip, limit)
-        return [NotificationResponse.model_validate(r) for r in rows]
+        return [NotificationResponse(**r) for r in rows]
 
     async def get_unread_count(self, user_id: UUID) -> UnreadCountResponse:
         count = await self.repo.get_unread_count(user_id)

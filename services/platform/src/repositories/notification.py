@@ -4,6 +4,7 @@ from sqlalchemy import select, update, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..models.notification import Notification
+from ..models.user_search import UserSearch
 
 
 class NotificationRepository:
@@ -12,16 +13,33 @@ class NotificationRepository:
 
     async def list_for_user(
         self, user_id: UUID, skip: int, limit: int
-    ) -> list[Notification]:
+    ) -> list[dict]:
         stmt = (
-            select(Notification)
+            select(Notification, UserSearch.username.label("actor_username"))
+            .outerjoin(UserSearch, Notification.actor_id == UserSearch.user_id)
             .where(Notification.recipient_id == user_id)
             .order_by(Notification.created_at.desc())
             .offset(skip)
             .limit(limit)
         )
         result = await self.db.execute(stmt)
-        return list(result.scalars().all())
+        rows = result.all()
+        out = []
+        for notif, actor_username in rows:
+            d = {
+                "id": notif.id,
+                "notification_type": notif.notification_type,
+                "actor_id": notif.actor_id,
+                "actor_username": actor_username,
+                "target_id": notif.target_id,
+                "target_type": notif.target_type,
+                "post_id": notif.post_id,
+                "extra_data": notif.extra_data,
+                "is_read": notif.is_read,
+                "created_at": notif.created_at,
+            }
+            out.append(d)
+        return out
 
     async def get_unread_count(self, user_id: UUID) -> int:
         stmt = select(func.count()).where(

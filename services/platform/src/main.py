@@ -15,7 +15,9 @@ from .consumers.ban_consumer import (
     start_member_unbanned_consumer,
     start_member_joined_consumer,
     start_member_left_consumer,
+    start_member_removed_consumer,
 )
+from .consumers.membership_consumer import start_join_approved_consumer, start_role_updated_consumer
 from .routers.websocket import router as ws_router
 from .routers.search import router as search_router
 from .routers.notification import router as notification_router
@@ -37,6 +39,9 @@ _CONSUMERS = [
     ("community.member_unbanned", start_member_unbanned_consumer),
     ("community.member_joined", start_member_joined_consumer),
     ("community.member_left", start_member_left_consumer),
+    ("community.member_removed", start_member_removed_consumer),
+    ("community.join_approved", start_join_approved_consumer),
+    ("community.role_updated", start_role_updated_consumer),
 ]
 
 

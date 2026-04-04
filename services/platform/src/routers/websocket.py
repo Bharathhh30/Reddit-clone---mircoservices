@@ -51,7 +51,8 @@ async def ws_notifications(ws: WebSocket, token: str = Query(...)) -> None:
         payload = decode_token(token)
         user_id = UUID(payload["sub"])
     except (JWTError, KeyError, ValueError):
-        await ws.close(code=1008)
+        await ws.accept()
+        await ws.close(code=1008, reason="Invalid or expired token")
         return
 
     room = f"user:{user_id}"

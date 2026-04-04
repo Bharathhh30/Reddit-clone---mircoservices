@@ -1,4 +1,3 @@
-import asyncio
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..repositories.search import SearchRepository
@@ -48,15 +47,11 @@ class SearchService:
             rows = await self.repo.search_people(q, skip, limit)
             return SearchResponse(people=[UserSearchResult.model_validate(r) for r in rows])
 
-        # "all" — run all searches concurrently
-        posts_task = asyncio.create_task(self.repo.search_posts(q, 0, limit))
-        communities_task = asyncio.create_task(self.repo.search_communities(q, 0, limit))
-        comments_task = asyncio.create_task(self.repo.search_comments(q, 0, limit))
-        people_task = asyncio.create_task(self.repo.search_people(q, 0, limit))
-
-        posts, communities, comments, people = await asyncio.gather(
-            posts_task, communities_task, comments_task, people_task
-        )
+        # "all" — run searches sequentially (single async session)
+        posts = await self.repo.search_posts(q, 0, limit)
+        communities = await self.repo.search_communities(q, 0, limit)
+        comments = await self.repo.search_comments(q, 0, limit)
+        people = await self.repo.search_people(q, 0, limit)
 
         return SearchResponse(
             posts=[PostSearchResult.model_validate(r) for r in posts],

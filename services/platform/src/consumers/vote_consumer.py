@@ -107,7 +107,8 @@ async def _handle_vote_cast(data: dict) -> None:
                     notification_type=notif_type.value,
                     target_id=target_id,
                     target_type=target_type,
-                    created_at=datetime.now(timezone.utc),
+                    post_id=post_id_for_broadcast,
+                    created_at=datetime.utcnow(),
                 ))
                 await db2.commit()
             await manager.broadcast(f"user:{target_author_id}", {
@@ -119,80 +120,6 @@ async def _handle_vote_cast(data: dict) -> None:
             })
             _pending_votes.pop(debounce_key, None)
             logger.info(f"[vote.cast] upvote notification sent for target {target_id}")
-
-        _pending_votes[debounce_key] = asyncio.create_task(_send_notification())
-
-    await mark_processed(event_id)
-    logger.info(f"[vote.cast] processed action={action} target={data['target_id']}")
-
-
-async def start_vote_cast_consumer() -> None:
-    await _run_consumer("vote.cast", _handle_vote_cast, "vote.cast")
-
-
-# Debounce: (target_id, voter_id) -> asyncio.Task
-_pending_votes: dict[tuple, asyncio.Task] = {}
-
-
-async def _handle_vote_cast(data: dict) -> None:
-    event_id = data["event_id"]
-    if await is_processed(event_id):
-        logger.info(f"[vote.cast] already processed {event_id}, skipping")
-        return
-
-    action = data["action"]
-    target_author_id = UUID(data["target_author_id"])
-    value = data["value"]  # 1 (UPVOTE) or -1 (DOWNVOTE)
-
-    async with SessionLocal() as db:
-        # Update target author karma: +value on created, -value on removed, delta on flipped
-        result = await db.execute(
-            select(UserStats).where(UserStats.user_id == target_author_id)
-        )
-        us = result.scalar_one_or_none()
-        if us:
-            if action == "created":
-                us.karma += value
-            elif action == "removed":
-                us.karma -= value
-            # "flipped": old value cancelled, new applied — net delta is 2*new_value
-            elif action == "flipped":
-                us.karma += 2 * value
-        await db.commit()
-
-    # Notification: only action=created + UPVOTE (value=1), with 2s debounce
-    if action == "created" and value == 1:
-        target_id = data["target_id"]
-        voter_id = data["voter_id"]
-        target_type = data["target_type"]
-        debounce_key = (target_id, voter_id)
-
-        existing = _pending_votes.get(debounce_key)
-        if existing and not existing.done():
-            existing.cancel()
-
-        async def _send_notification() -> None:
-            await asyncio.sleep(2)
-            async with SessionLocal() as db2:
-                # Avoid self-notification
-                if voter_id == data["target_author_id"]:
-                    return
-                notif_type = (
-                    NotificationType.UPVOTE_ON_POST
-                    if target_type == "post"
-                    else NotificationType.UPVOTE_ON_COMMENT
-                )
-                db2.add(Notification(
-                    recipient_id=target_author_id,
-                    actor_id=UUID(voter_id),
-                    notification_type=notif_type.value,
-                    target_id=UUID(target_id),
-                    target_type=target_type,
-                    created_at=datetime.now(timezone.utc),
-                ))
-                await db2.commit()
-            _pending_votes.pop(debounce_key, None)
-            logger.info(f"[vote.cast] notification sent for target {target_id}")
 
         _pending_votes[debounce_key] = asyncio.create_task(_send_notification())
 
