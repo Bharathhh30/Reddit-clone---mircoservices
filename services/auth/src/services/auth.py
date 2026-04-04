@@ -90,7 +90,7 @@ class AuthService:
         if not user.is_verified:
             raise HTTPException(status_code=403, detail="Email not verified")
 
-        access_token = create_access_token(str(user.id), user.role.value)
+        access_token = create_access_token(str(user.id), user.role.value, user.username, user.avatar_url or "")
         refresh_token = create_refresh_token(str(user.id))
 
         # Store refresh token in DB
@@ -110,7 +110,7 @@ class AuthService:
         await self.refresh_token_repo.revoke(token_record.id)
         user = await self.user_repo.get_by_id(token_record.user_id)
 
-        access_token = create_access_token(str(user.id), user.role.value)
+        access_token = create_access_token(str(user.id), user.role.value, user.username, user.avatar_url or "")
         new_refresh_token = create_refresh_token(str(user.id))
         expires_at = datetime.now(timezone.utc) + timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS)
         await self.refresh_token_repo.create(user.id, new_refresh_token, expires_at)
