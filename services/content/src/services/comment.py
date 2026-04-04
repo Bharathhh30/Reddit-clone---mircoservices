@@ -18,7 +18,7 @@ class CommentService:
         self.post_repo = PostRepository(db)
 
     async def create_comment(
-        self, data: CommentCreate, author_id: uuid.UUID
+        self, data: CommentCreate, author_id: uuid.UUID, author_username: str = "", author_avatar_url: str = ""
     ) -> CommentResponse:
         post = await self.post_repo.get_by_id(data.post_id)
         if not post or post.is_removed:
@@ -49,6 +49,8 @@ class CommentService:
             comment = await self.comment_repo.create(
                 post_id=data.post_id,
                 author_id=author_id,
+                author_username=author_username or None,
+                author_avatar_url=author_avatar_url or None,
                 parent_id=data.parent_id,
                 path="temp",
                 depth=depth,
@@ -61,6 +63,8 @@ class CommentService:
             comment = await self.comment_repo.create(
                 post_id=data.post_id,
                 author_id=author_id,
+                author_username=author_username or None,
+                author_avatar_url=author_avatar_url or None,
                 parent_id=None,
                 path="temp",
                 depth=0,
@@ -105,6 +109,8 @@ class CommentService:
                 "content": c.content,
                 "post_id": c.post_id,
                 "author_id": c.author_id,
+                "author_username": c.author_username,
+                "author_avatar_url": c.author_avatar_url,
                 "parent_id": c.parent_id,
                 "path": c.path,
                 "depth": c.depth,

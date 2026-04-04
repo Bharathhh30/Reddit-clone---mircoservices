@@ -20,6 +20,8 @@ class Post(Base):
     )
     community_id: Mapped[uuid.UUID] = mapped_column(nullable=False)
     author_id: Mapped[uuid.UUID] = mapped_column(nullable=False)
+    author_username: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    author_avatar_url: Mapped[str | None] = mapped_column(String(2048), nullable=True)
     vote_score: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     comment_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     is_removed: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)

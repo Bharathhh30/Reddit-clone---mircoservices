@@ -8,6 +8,7 @@ from ..schemas.post import PostCreate, PostUpdate, PostResponse
 from ..core.community_client import check_community_ban, check_community_membership
 from ..core.rabbitmq import publish_post_created, publish_post_updated
 from ..core.enums import PostType
+from ..core.redis import get_cached, set_cached, invalidate, invalidate_pattern
 
 
 class PostService:
@@ -23,7 +24,7 @@ class PostService:
             return PostType.LINK
         return PostType.TEXT
 
-    async def create_post(self, data: PostCreate, author_id: uuid.UUID) -> PostResponse:
+    async def create_post(self, data: PostCreate, author_id: uuid.UUID, author_username: str = "", author_avatar_url: str = "") -> PostResponse:
         is_banned = await check_community_ban(data.community_id, author_id)
         if is_banned:
             raise HTTPException(
@@ -46,6 +47,8 @@ class PostService:
             post_type=self._infer_post_type(data),
             community_id=data.community_id,
             author_id=author_id,
+            author_username=author_username or None,
+            author_avatar_url=author_avatar_url or None,
         )
         await self.db.commit()
 
@@ -59,15 +62,24 @@ class PostService:
             created_at=post.created_at.isoformat(),
         )
 
+        await invalidate_pattern(f"content:community_posts:{post.community_id}:*")
+
         return PostResponse.model_validate(post)
 
     async def get_post(self, post_id: uuid.UUID) -> PostResponse:
+        cache_key = f"content:post:{post_id}"
+        cached = await get_cached(cache_key)
+        if cached:
+            return PostResponse(**cached)
+
         post = await self.repo.get_by_id(post_id)
         if not post or post.is_removed:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="Post not found"
             )
-        return PostResponse.model_validate(post)
+        response = PostResponse.model_validate(post)
+        await set_cached(cache_key, response.model_dump())
+        return response
 
     async def list_community_posts(
         self, community_id: uuid.UUID, limit: int = 20, offset: int = 0
@@ -104,6 +116,9 @@ class PostService:
             body=post.body,
             updated_at=post.updated_at.isoformat(),
         )
+
+        await invalidate(f"content:post:{post_id}")
+        await invalidate_pattern(f"content:community_posts:{post.community_id}:*")
 
         return PostResponse.model_validate(post)
 

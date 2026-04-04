@@ -1,7 +1,7 @@
 import uuid
 from typing import Optional, List
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, desc
+from sqlalchemy import select, desc, update
 from ..models.post import Post
 
 
@@ -44,14 +44,26 @@ class PostRepository:
         )
         return list(result.scalars().all())
 
-    async def list_feed(self, limit: int = 20, offset: int = 0) -> List[Post]:
-        result = await self.db.execute(
-            select(Post)
-            .where(Post.is_removed == False)
-            .order_by(desc(Post.vote_score), desc(Post.created_at))
-            .limit(limit)
-            .offset(offset)
-        )
+    async def list_feed(
+        self,
+        limit: int = 20,
+        offset: int = 0,
+        sort: str = "hot",
+        community_ids: Optional[List[uuid.UUID]] = None,
+    ) -> List[Post]:
+        query = select(Post).where(Post.is_removed == False)
+
+        if community_ids is not None:
+            query = query.where(Post.community_id.in_(community_ids))
+
+        if sort == "new":
+            query = query.order_by(desc(Post.created_at))
+        elif sort == "top":
+            query = query.order_by(desc(Post.vote_score), desc(Post.created_at))
+        else:  # hot (default)
+            query = query.order_by(desc(Post.vote_score), desc(Post.created_at))
+
+        result = await self.db.execute(query.limit(limit).offset(offset))
         return list(result.scalars().all())
 
     async def list_removed_by_community(
@@ -88,3 +100,14 @@ class PostRepository:
         if post and post.comment_count > 0:
             post.comment_count -= 1
             await self.db.flush()
+
+    async def update_author_avatar(
+        self, author_id: uuid.UUID, avatar_url: str | None, username: str | None = None
+    ) -> None:
+        values: dict = {"author_avatar_url": avatar_url}
+        if username is not None:
+            values["author_username"] = username
+        await self.db.execute(
+            update(Post).where(Post.author_id == author_id).values(**values)
+        )
+        await self.db.flush()

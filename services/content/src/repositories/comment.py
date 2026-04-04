@@ -1,7 +1,7 @@
 import uuid
 from typing import Optional, List
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, desc
+from sqlalchemy import select, desc, update
 from ..models.comment import Comment
 
 
@@ -41,6 +41,19 @@ class CommentRepository:
         comment.is_deleted = True
         comment.content = "[deleted]"
         comment.author_id = None
+        comment.author_username = None
+        comment.author_avatar_url = None
         await self.db.flush()
         await self.db.refresh(comment)
         return comment
+
+    async def update_author_info(
+        self, author_id: uuid.UUID, avatar_url: str | None, username: str | None = None
+    ) -> None:
+        values: dict = {"author_avatar_url": avatar_url}
+        if username is not None:
+            values["author_username"] = username
+        await self.db.execute(
+            update(Comment).where(Comment.author_id == author_id).values(**values)
+        )
+        await self.db.flush()

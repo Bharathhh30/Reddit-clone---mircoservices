@@ -12,8 +12,8 @@ router = APIRouter(prefix="/votes", tags=["votes"])
 )
 async def cast_vote(
     data: VoteCreate,
-    user_id: CurrentUser,
+    auth_user: CurrentUser,
     svc: VoteServiceDep,
 ):
     """Cast, flip, or undo a vote. Always returns action + updated vote_score."""
-    return await svc.cast_vote(data, user_id)
+    return await svc.cast_vote(data, auth_user.id)

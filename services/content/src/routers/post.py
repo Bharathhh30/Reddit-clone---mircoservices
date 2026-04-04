@@ -23,7 +23,7 @@ async def list_community_posts(
 async def list_removed_posts(
     community_id: uuid.UUID,
     svc: post_service_dependency,
-    user_id: current_user_dependency,
+    auth_user: current_user_dependency,
     limit: int = 20,
     offset: int = 0,
 ):
@@ -44,10 +44,10 @@ async def list_user_posts(
 @router.post("/", response_model=PostResponse, status_code=status.HTTP_201_CREATED)
 async def create_post(
     data: PostCreate,
-    user_id: current_user_dependency,
+    auth_user: current_user_dependency,
     svc: post_service_dependency,
 ):
-    return await svc.create_post(data, user_id)
+    return await svc.create_post(data, auth_user.id, auth_user.username, auth_user.avatar_url)
 
 
 @router.get("/{post_id}", response_model=PostResponse)
@@ -59,36 +59,36 @@ async def get_post(post_id: uuid.UUID, svc: post_service_dependency):
 async def update_post(
     post_id: uuid.UUID,
     data: PostUpdate,
-    user_id: current_user_dependency,
+    auth_user: current_user_dependency,
     svc: post_service_dependency,
 ):
-    return await svc.update_post(post_id, data, user_id)
+    return await svc.update_post(post_id, data, auth_user.id)
 
 
 @router.delete("/{post_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_post(
     post_id: uuid.UUID,
-    user_id: current_user_dependency,
+    auth_user: current_user_dependency,
     svc: post_service_dependency,
 ):
-    await svc.delete_post(post_id, user_id)
+    await svc.delete_post(post_id, auth_user.id)
 
 
 @router.post("/{post_id}/remove", response_model=PostResponse)
 async def remove_post(
     post_id: uuid.UUID,
-    user_id: current_user_dependency,
+    auth_user: current_user_dependency,
     svc: post_service_dependency,
 ):
     """Moderator soft-remove."""
-    return await svc.remove_post(post_id, user_id)
+    return await svc.remove_post(post_id, auth_user.id)
 
 
 @router.post("/{post_id}/restore", response_model=PostResponse)
 async def restore_post(
     post_id: uuid.UUID,
-    user_id: current_user_dependency,
+    auth_user: current_user_dependency,
     svc: post_service_dependency,
 ):
     """Moderator undo a soft-remove."""
-    return await svc.restore_post(post_id, user_id)
+    return await svc.restore_post(post_id, auth_user.id)

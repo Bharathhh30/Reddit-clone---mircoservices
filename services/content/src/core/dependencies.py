@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, NamedTuple
 from uuid import UUID
 
 from fastapi import Depends, HTTPException
@@ -16,15 +16,23 @@ http_bearer = HTTPBearer()
 db_dependency = Annotated[AsyncSession, Depends(get_db)]
 
 
+class AuthUser(NamedTuple):
+    id: UUID
+    username: str
+    avatar_url: str
+
+
 async def get_current_user(
     credentials: HTTPAuthorizationCredentials = Depends(http_bearer),
-) -> UUID:
+) -> AuthUser:
     try:
         payload = decode_token(credentials.credentials)
         user_id: str | None = payload.get("sub")
+        username: str = payload.get("username", "")
+        avatar_url: str = payload.get("avatar_url", "")
         if not user_id:
             raise HTTPException(status_code=401, detail="Could not validate user")
-        return UUID(user_id)
+        return AuthUser(id=UUID(user_id), username=username, avatar_url=avatar_url)
     except JWTError:
         raise HTTPException(status_code=401, detail="Could not validate user")
 
@@ -41,7 +49,7 @@ async def get_vote_service(db: db_dependency) -> VoteService:
     return VoteService(db)
 
 
-current_user_dependency = Annotated[UUID, Depends(get_current_user)]
+current_user_dependency = Annotated[AuthUser, Depends(get_current_user)]
 post_service_dependency = Annotated[PostService, Depends(get_post_service)]
 comment_service_dependency = Annotated[CommentService, Depends(get_comment_service)]
 vote_service_dependency = Annotated[VoteService, Depends(get_vote_service)]

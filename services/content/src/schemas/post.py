@@ -42,6 +42,8 @@ class PostResponse(BaseModel):
     post_type: PostType
     community_id: uuid.UUID
     author_id: uuid.UUID
+    author_username: Optional[str] = None
+    author_avatar_url: Optional[str] = None
     vote_score: int
     comment_count: int
     is_removed: bool

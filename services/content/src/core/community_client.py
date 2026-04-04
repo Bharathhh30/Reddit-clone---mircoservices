@@ -1,4 +1,5 @@
 import logging
+from typing import List
 from uuid import UUID
 
 import httpx
@@ -32,3 +33,16 @@ async def check_community_membership(community_id: UUID, user_id: UUID) -> dict 
     except Exception as e:
         logger.error(f"Failed to check membership: {e}")
     return None
+
+
+async def get_user_community_ids(user_id: UUID) -> List[UUID]:
+    """Returns list of community UUIDs the user is a member of."""
+    try:
+        url = f"{settings.COMMUNITY_SERVICE_URL}/communities/user/{user_id}/community-ids"
+        async with httpx.AsyncClient() as client:
+            response = await client.get(url, timeout=5.0)
+            if response.status_code == 200:
+                return [UUID(cid) for cid in response.json()]
+    except Exception as e:
+        logger.error(f"Failed to get user community IDs: {e}")
+    return []

@@ -1,4 +1,3 @@
-from __future__ import annotations
 import uuid
 from datetime import datetime
 from typing import Optional, List
@@ -27,6 +26,8 @@ class CommentResponse(BaseModel):
     content: str
     post_id: uuid.UUID
     author_id: Optional[uuid.UUID]
+    author_username: Optional[str] = None
+    author_avatar_url: Optional[str] = None
     parent_id: Optional[uuid.UUID]
     path: str
     depth: int
@@ -37,3 +38,5 @@ class CommentResponse(BaseModel):
     replies: List["CommentResponse"] = []
 
     model_config = {"from_attributes": True}
+
+CommentResponse.model_rebuild()

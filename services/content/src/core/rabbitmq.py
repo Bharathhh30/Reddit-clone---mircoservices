@@ -9,17 +9,67 @@ from .config import settings
 logger = logging.getLogger(__name__)
 
 
+# Queues consumed by multiple services need fanout exchanges
+_FANOUT_EVENTS = {"post.created", "user.created"}
+
+
+async def _process_user_updated(message: aio_pika.abc.AbstractIncomingMessage) -> None:
+    async with message.process():
+        try:
+            data = json.loads(message.body)
+            from ..database import SessionLocal
+            from ..repositories.post import PostRepository
+            from ..repositories.comment import CommentRepository
+            async with SessionLocal() as db:
+                post_repo = PostRepository(db)
+                comment_repo = CommentRepository(db)
+                user_id = _uuid.UUID(data["user_id"])
+                avatar_url = data.get("avatar_url")
+                username = data.get("username")
+                await post_repo.update_author_avatar(
+                    author_id=user_id,
+                    avatar_url=avatar_url,
+                    username=username,
+                )
+                await comment_repo.update_author_info(
+                    author_id=user_id,
+                    avatar_url=avatar_url,
+                    username=username,
+                )
+                await db.commit()
+            logger.info(f"Updated author info on posts+comments for user {data['user_id']}")
+        except Exception as e:
+            logger.error(f"Failed to process user.updated: {e}")
+
+
+async def start_user_updated_consumer() -> None:
+    try:
+        connection = await aio_pika.connect_robust(settings.RABBITMQ_URL)
+        channel = await connection.channel()
+        queue = await channel.declare_queue("user.updated.content", durable=True)
+        exchange = await channel.declare_exchange("user.updated", aio_pika.ExchangeType.FANOUT, durable=True)
+        await queue.bind(exchange)
+        await queue.consume(_process_user_updated)
+        logger.info("Content service consuming user.updated events via fanout")
+    except Exception as e:
+        logger.error(f"Failed to start user.updated consumer: {e}")
+
+
 async def _publish(queue: str, payload: dict) -> None:
     try:
         connection = await aio_pika.connect_robust(settings.RABBITMQ_URL)
         async with connection:
             channel = await connection.channel()
-            await channel.declare_queue(queue, durable=True)
             message = aio_pika.Message(
                 body=json.dumps(payload).encode(),
                 delivery_mode=aio_pika.DeliveryMode.PERSISTENT,
             )
-            await channel.default_exchange.publish(message, routing_key=queue)
+            if queue in _FANOUT_EVENTS:
+                exchange = await channel.declare_exchange(queue, aio_pika.ExchangeType.FANOUT, durable=True)
+                await exchange.publish(message, routing_key="")
+            else:
+                await channel.declare_queue(queue, durable=True)
+                await channel.default_exchange.publish(message, routing_key=queue)
             logger.info(f"Published {queue} event_id={payload.get('event_id')}")
     except Exception as e:
         logger.error(f"Failed to publish {queue}: {e}")

@@ -14,6 +14,8 @@ class Comment(Base):
         ForeignKey("posts.id", ondelete="CASCADE"), nullable=False
     )
     author_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
+    author_username: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    author_avatar_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     parent_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("comments.id", ondelete="CASCADE"), nullable=True
     )
