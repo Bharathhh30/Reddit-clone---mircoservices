@@ -17,14 +17,17 @@ async def _publish(queue: str, payload: dict) -> None:
     connection = await aio_pika.connect_robust(settings.RABBITMQ_URL)
     async with connection:
         channel = await connection.channel()
-        await channel.declare_queue(queue, durable=True)
-        await channel.default_exchange.publish(
-            aio_pika.Message(
-                body=json.dumps(payload).encode(),
-                delivery_mode=aio_pika.DeliveryMode.PERSISTENT,
-            ),
-            routing_key=queue,
+        message = aio_pika.Message(
+            body=json.dumps(payload).encode(),
+            delivery_mode=aio_pika.DeliveryMode.PERSISTENT,
         )
+        # Use fanout exchange for events consumed by multiple services
+        if queue == "user.updated":
+            exchange = await channel.declare_exchange(queue, aio_pika.ExchangeType.FANOUT, durable=True)
+            await exchange.publish(message, routing_key="")
+        else:
+            await channel.declare_queue(queue, durable=True)
+            await channel.default_exchange.publish(message, routing_key=queue)
         logger.info(f"Published to {queue}: {payload}")
 
 
@@ -73,8 +76,10 @@ async def start_user_registered_consumer() -> None:
             async with connection:
                 channel = await connection.channel()
                 await channel.set_qos(prefetch_count=1)
-                queue = await channel.declare_queue("user.created", durable=True)
-                logger.info("RabbitMQ consumer started — listening on user.created")
+                exchange = await channel.declare_exchange("user.created", aio_pika.ExchangeType.FANOUT, durable=True)
+                queue = await channel.declare_queue("user.created.user", durable=True)
+                await queue.bind(exchange)
+                logger.info("RabbitMQ consumer started — listening on user.created via fanout")
                 async with queue.iterator() as queue_iter:
                     async for message in queue_iter:
                         await _process_message(message)
