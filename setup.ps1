@@ -42,9 +42,9 @@ $ErrorActionPreference = "Stop"
 # =========================================================================
 
 if ($Stop -or $StopAll) {
-    Write-Host "`n[SETUP] Stopping uvicorn services on ports 8001-8005" -ForegroundColor Cyan
+    Write-Host "`n[SETUP] Stopping uvicorn services on ports 8000-8005" -ForegroundColor Cyan
 
-    $ports = @(8001, 8002, 8003, 8004, 8005)
+    $ports = @(8000, 8001, 8002, 8003, 8004, 8005)
     foreach ($port in $ports) {
         $pids = netstat -ano | Select-String ":$port\s" | ForEach-Object {
             ($_ -split '\s+')[-1]
@@ -97,6 +97,8 @@ $SERVICES = @(
     [PSCustomObject]@{ Name = "content";   Port = 8004; DB = "content_db" }
     [PSCustomObject]@{ Name = "platform";  Port = 8005; DB = "platform_db" }
 )
+
+$GATEWAY = [PSCustomObject]@{ Name = "gateway"; Port = 8000 }
 
 # =========================================================================
 # 1. Prerequisites
@@ -220,6 +222,16 @@ foreach ($svc in $SERVICES) {
     Write-Ok "$($svc.Name) dependencies installed"
 }
 
+# Gateway
+$gwPath = Join-Path $ROOT "services\gateway"
+Write-Host "  -> gateway" -ForegroundColor White
+Push-Location $gwPath
+uv sync
+$code = $LASTEXITCODE
+Pop-Location
+if ($code -ne 0) { Write-Fail "uv sync failed for 'gateway'" }
+Write-Ok "gateway dependencies installed"
+
 # =========================================================================
 # 7. Alembic migrations
 # =========================================================================
@@ -259,6 +271,13 @@ if ($StartServices) {
         Write-Ok "$name  ->  http://localhost:$port  (docs: http://localhost:$port/docs)"
         Start-Sleep -Milliseconds 500
     }
+
+    # Start gateway
+    $gwPath = Join-Path $ROOT "services\gateway"
+    $gwPort = $GATEWAY.Port
+    $cmd = "cd '$gwPath'; Write-Host '--- gateway (port $gwPort) ---' -ForegroundColor Cyan; uv run uvicorn src.main:app --reload --port $gwPort"
+    Start-Process powershell -ArgumentList "-NoExit", "-Command", $cmd
+    Write-Ok "gateway  ->  http://localhost:$gwPort  (docs: http://localhost:$gwPort/docs)"
 } else {
     Write-Step "Setup complete - services NOT started (run with -StartServices to auto-launch)"
     Write-Host ""
@@ -266,6 +285,7 @@ if ($StartServices) {
     foreach ($svc in $SERVICES) {
         Write-Host "    cd services\$($svc.Name) ; uv run uvicorn src.main:app --reload --port $($svc.Port)" -ForegroundColor Gray
     }
+    Write-Host "    cd services\gateway ; uv run uvicorn src.main:app --reload --port $($GATEWAY.Port)" -ForegroundColor Gray
 }
 
 # =========================================================================
@@ -282,6 +302,7 @@ Write-Host "  -----------------------------------------" -ForegroundColor DarkGr
 foreach ($svc in $SERVICES) {
     Write-Host ("  {0,-14}  {1}    http://localhost:{1}/docs" -f $svc.Name, $svc.Port) -ForegroundColor Green
 }
+Write-Host ("  {0,-14}  {1}    http://localhost:{1}/docs" -f $GATEWAY.Name, $GATEWAY.Port) -ForegroundColor Green
 Write-Host ""
 Write-Host "  Infra" -ForegroundColor White
 Write-Host "  -----------------------------------------" -ForegroundColor DarkGray
