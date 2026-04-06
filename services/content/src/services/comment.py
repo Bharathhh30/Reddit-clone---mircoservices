@@ -5,10 +5,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..repositories.comment import CommentRepository
 from ..repositories.post import PostRepository
+from ..repositories.vote import VoteRepository
 from ..schemas.comment import CommentCreate, CommentUpdate, CommentResponse
 from ..core.utils import build_comment_tree
 from ..core.community_client import check_community_ban
 from ..core.rabbitmq import publish_comment_created
+from ..core.enums import VoteType
 
 
 class CommentService:
@@ -16,6 +18,7 @@ class CommentService:
         self.db = db
         self.comment_repo = CommentRepository(db)
         self.post_repo = PostRepository(db)
+        self.vote_repo = VoteRepository(db)
 
     async def create_comment(
         self, data: CommentCreate, author_id: uuid.UUID, author_username: str = "", author_avatar_url: str = ""
@@ -94,13 +97,20 @@ class CommentService:
         resp.replies = []
         return resp
 
-    async def get_post_comments(self, post_id: uuid.UUID) -> List[CommentResponse]:
+    async def get_post_comments(self, post_id: uuid.UUID, user_id: uuid.UUID | None = None) -> List[CommentResponse]:
         post = await self.post_repo.get_by_id(post_id)
         if not post or post.is_removed:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="Post not found"
             )
         comments = await self.comment_repo.list_by_post(post_id)
+
+        # Look up the current user's votes for all comments in one query
+        user_votes: dict[uuid.UUID, int] = {}
+        if user_id:
+            comment_ids = [c.id for c in comments]
+            user_votes = await self.vote_repo.get_user_votes_for_targets(user_id, comment_ids, VoteType.COMMENT)
+
         # Build tree from ORM objects
         rows = []
         for c in comments:
@@ -117,11 +127,18 @@ class CommentService:
                 "vote_score": c.vote_score,
                 "is_deleted": c.is_deleted,
                 "is_edited": c.is_edited,
+                "user_vote": user_votes.get(c.id),
                 "created_at": c.created_at,
                 "replies": [],
             })
         tree = build_comment_tree(rows)
         return [CommentResponse.model_validate(node) for node in tree]
+
+    async def list_user_comments(
+        self, author_id: uuid.UUID, limit: int = 20, offset: int = 0
+    ) -> List[CommentResponse]:
+        comments = await self.comment_repo.list_by_author(author_id, limit, offset)
+        return [CommentResponse.model_validate(c) for c in comments]
 
     async def update_comment(
         self, comment_id: uuid.UUID, data: CommentUpdate, user_id: uuid.UUID

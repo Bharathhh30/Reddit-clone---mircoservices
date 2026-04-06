@@ -11,6 +11,7 @@ from ..schemas.search import PostSearchResult
 
 class DashboardService:
     def __init__(self, db: AsyncSession):
+        self.db = db
         self.repo = DashboardRepository(db)
 
     async def get_admin_dashboard(self, user_id: UUID) -> AdminDashboardResponse:
@@ -44,6 +45,19 @@ class DashboardService:
         recent_posts = await self.repo.get_recent_posts(community_id, limit=5)
         active_bans = await self.repo.get_active_bans(community_id)
 
+        # Look up usernames for banned users
+        ban_user_ids = [b.user_id for b in active_bans]
+        username_map: dict = {}
+        if ban_user_ids:
+            from sqlalchemy import select
+            from ..models.user_search import UserSearch
+            result = await self.db.execute(
+                select(UserSearch.user_id, UserSearch.username).where(
+                    UserSearch.user_id.in_(ban_user_ids)
+                )
+            )
+            username_map = {row.user_id: row.username for row in result.all()}
+
         return ModeratorDashboardResponse(
             community_id=community_id,
             member_count=stats.member_count if stats else 0,
@@ -53,6 +67,7 @@ class DashboardService:
             banned_users=[
                 BannedUserInfo(
                     user_id=b.user_id,
+                    username=username_map.get(b.user_id),
                     banned_by=b.banned_by,
                     reason=b.reason,
                     banned_until=b.banned_until,

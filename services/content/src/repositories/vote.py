@@ -22,6 +22,21 @@ class VoteRepository:
         )
         return result.scalar_one_or_none()
 
+    async def get_user_votes_for_targets(
+        self, user_id: uuid.UUID, target_ids: list[uuid.UUID], target_type: VoteType
+    ) -> dict[uuid.UUID, int]:
+        """Return {target_id: value} for the given user and targets."""
+        if not target_ids:
+            return {}
+        result = await self.db.execute(
+            select(Vote.target_id, Vote.value).where(
+                Vote.user_id == user_id,
+                Vote.target_id.in_(target_ids),
+                Vote.target_type == target_type,
+            )
+        )
+        return {row.target_id: row.value.value for row in result.all()}
+
     async def create(self, **kwargs) -> Vote:
         vote = Vote(**kwargs)
         self.db.add(vote)

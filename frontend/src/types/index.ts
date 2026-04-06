@@ -46,6 +46,8 @@ export type Post = {
   vote_score: number
   comment_count: number
   is_removed: boolean
+  user_vote: number | null
+  tags: string[]
   created_at: string
   updated_at: string
 }
@@ -163,6 +165,7 @@ export type AdminDashboard = {
 
 export type BannedUserInfo = {
   user_id: string
+  username: string | null
   banned_by: string
   reason: string | null
   banned_until: string

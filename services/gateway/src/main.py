@@ -69,21 +69,21 @@ async def health():
 
 
 # ---------------------------------------------------------------------------
-# HTTP reverse proxy  –  /api/{service_prefix}/{path}
+# HTTP reverse proxy  –  /api/v1/{service_prefix}/{path}
 # ---------------------------------------------------------------------------
 @app.api_route(
-    "/api/{path:path}",
+    "/api/v1/{path:path}",
     methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
 )
 async def http_proxy(request: Request, path: str):
     """
-    Match /api/<prefix>/... against ROUTE_TABLE and forward.
-    Example: GET /api/auth/login  →  http://localhost:8001/auth/login
+    Match /api/v1/<prefix>/... against ROUTE_TABLE and forward.
+    Example: GET /api/v1/auth/login  →  http://localhost:8001/v1/auth/login
     """
     for prefix, target_url in ROUTE_TABLE:
         stripped = prefix.lstrip("/")
         if path == stripped or path.startswith(f"{stripped}/"):
-            upstream_path = f"/{path}"
+            upstream_path = f"/v1/{path}"
             return await proxy_request(request, target_url, upstream_path)
 
     return {"detail": "No upstream service for this path"}, 404

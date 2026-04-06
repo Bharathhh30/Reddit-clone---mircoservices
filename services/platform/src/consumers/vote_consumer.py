@@ -110,13 +110,21 @@ async def _handle_vote_cast(data: dict) -> None:
                     post_id=post_id_for_broadcast,
                     created_at=datetime.utcnow(),
                 ))
+                # Look up voter username for toast
+                from ..models.user_search import UserSearch
+                voter_row = (await db2.execute(
+                    select(UserSearch).where(UserSearch.user_id == UUID(voter_id))
+                )).scalar_one_or_none()
+                voter_username = voter_row.username if voter_row else None
                 await db2.commit()
             await manager.broadcast(f"user:{target_author_id}", {
                 "type": "notification",
                 "notification_type": notif_type.value,
                 "actor_id": voter_id,
+                "author_username": voter_username,
                 "target_id": str(target_id),
                 "target_type": target_type,
+                "post_id": str(post_id_for_broadcast) if post_id_for_broadcast else None,
             })
             _pending_votes.pop(debounce_key, None)
             logger.info(f"[vote.cast] upvote notification sent for target {target_id}")

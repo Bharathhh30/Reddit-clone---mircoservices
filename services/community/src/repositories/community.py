@@ -74,3 +74,9 @@ class CommunityRepository:
             .limit(limit)
         )
         return list(result.scalars().all())
+
+    async def update_health_score(self, community_id: uuid.UUID, score: float) -> None:
+        await self.db.execute(
+            update(Community).where(Community.id == community_id).values(health_score=score)
+        )
+        await self.db.commit()

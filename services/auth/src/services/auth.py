@@ -4,7 +4,7 @@ import secrets
 
 import aiosmtplib
 from ..core.enums import TokenPurpose
-from fastapi import HTTPException
+from fastapi import BackgroundTasks, HTTPException
 from ..core.config import settings
 from sqlalchemy.ext.asyncio import AsyncSession
 from ..repositories.user import UserRepository
@@ -37,7 +37,7 @@ class AuthService:
             start_tls=True,
         )
 
-    async def register(self, data: RegisterRequest) -> UserResponse:
+    async def register(self, data: RegisterRequest, background_tasks: BackgroundTasks) -> UserResponse:
         if await self.user_repo.get_by_email(data.email):
             raise HTTPException(status_code=400, detail="Email already registered")
         if await self.user_repo.get_by_username(data.username):
@@ -46,12 +46,12 @@ class AuthService:
         hashed_password = hash_password(data.password)
         user = await self.user_repo.create(data, hashed_password)
 
-        # Create email verification token and send email
+        # Create email verification token and send email in background
         token = secrets.token_urlsafe()
         expires_at = datetime.now(timezone.utc) + timedelta(hours=24)
         await self.email_token_repo.create(user.id, token, TokenPurpose.EMAIL_VERIFICATION, expires_at)
         body = f"Verify your email: http://localhost:8001/auth/verify-email?token={token}"
-        await self._send_email(user.email, "Email Verification", body)
+        background_tasks.add_task(self._send_email, user.email, "Email Verification", body)
 
         # Publish user.created event to RabbitMQ
         await publish_user_created(
@@ -123,7 +123,7 @@ class AuthService:
             await self.refresh_token_repo.revoke(token_record.id)
         return MessageResponse(message="Logged out successfully")
 
-    async def forgot_password(self, email: str) -> MessageResponse:
+    async def forgot_password(self, email: str, background_tasks: BackgroundTasks) -> MessageResponse:
         user = await self.user_repo.get_by_email(email)
         # Always return 200 — don't reveal if email exists (security)
         if not user:
@@ -133,7 +133,7 @@ class AuthService:
         expires_at = datetime.now(timezone.utc) + timedelta(hours=1)
         await self.email_token_repo.create(user.id, token, TokenPurpose.PASSWORD_RESET, expires_at)
         body = f"Reset your password: http://localhost:8001/auth/reset-password?token={token}"
-        await self._send_email(user.email, "Password Reset", body)
+        background_tasks.add_task(self._send_email, user.email, "Password Reset", body)
         return MessageResponse(message="If that email exists, a reset link has been sent")
 
     async def validate_reset_token(self, token: str) -> MessageResponse:

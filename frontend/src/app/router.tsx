@@ -12,6 +12,7 @@ import { NotificationsPage } from "@/features/notifications/components/Notificat
 import { CreateCommunityPage } from "@/features/community/components/CreateCommunityPage"
 import { DashboardPage } from "@/features/dashboard/components/DashboardPage"
 import { SettingsPage } from "@/features/settings/components/SettingsPage"
+import { TagPage } from "@/features/tag/components/TagPage"
 
 export function Router() {
   return (
@@ -30,6 +31,7 @@ export function Router() {
           <Route path="/notifications" element={<NotificationsPage />} />
           <Route path="/dashboard" element={<DashboardPage />} />
           <Route path="/settings" element={<SettingsPage />} />
+          <Route path="/tag/:tagName" element={<TagPage />} />
         </Route>
       </Routes>
     </BrowserRouter>

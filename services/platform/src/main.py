@@ -70,6 +70,6 @@ app.add_middleware(
 )
 
 app.include_router(ws_router)
-app.include_router(search_router)
-app.include_router(notification_router)
-app.include_router(dashboard_router)
+app.include_router(search_router, prefix="/v1")
+app.include_router(notification_router, prefix="/v1")
+app.include_router(dashboard_router, prefix="/v1")

@@ -1,11 +1,12 @@
 import { useState } from "react"
 import { Link, useNavigate } from "react-router-dom"
-import { ArrowBigUp, ArrowBigDown, MessageSquare, MoreHorizontal, Pencil, Trash2 } from "lucide-react"
+import { ArrowBigUp, ArrowBigDown, MessageSquare, MoreHorizontal, Pencil, Trash2, Tag, ShieldAlert } from "lucide-react"
 import type { Post } from "@/types"
 import { useAuthStore } from "@/store/authStore"
 import { useFeedStore } from "@/store/feedStore"
 import api from "@/lib/axios"
 import { Button } from "@/components/ui/button"
+import { Badge } from "@/components/ui/badge"
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -56,13 +57,15 @@ function UserAvatar({ username, avatarUrl }: { username: string | null; avatarUr
 type PostCardProps = {
   post: Post
   communityName?: string
+  onRemove?: (postId: string) => void
 }
 
-export function PostCard({ post, communityName }: PostCardProps) {
+export function PostCard({ post, communityName, onRemove }: PostCardProps) {
   const navigate = useNavigate()
   const { isAuthenticated, user: currentUser } = useAuthStore()
   const removePost = useFeedStore((s) => s.removePost)
   const [score, setScore] = useState(post.vote_score)
+  const [userVote, setUserVote] = useState<number | null>(post.user_vote ?? null)
   const [showDeleteDialog, setShowDeleteDialog] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
 
@@ -79,6 +82,7 @@ export function PostCard({ post, communityName }: PostCardProps) {
         value,
       })
       setScore(data.vote_score)
+      setUserVote(data.vote ? data.vote.value : null)
     } catch { /* ignore */ }
   }
 
@@ -143,7 +147,7 @@ export function PostCard({ post, communityName }: PostCardProps) {
               <span>{timeAgo(post.created_at)}</span>
             </div>
 
-            {isOwnPost && (
+            {(isOwnPost || onRemove) && (
               <DropdownMenu>
                 <DropdownMenuTrigger
                   className="flex h-6 w-6 items-center justify-center rounded opacity-0 group-hover:opacity-100 hover:bg-secondary transition-all"
@@ -151,14 +155,24 @@ export function PostCard({ post, communityName }: PostCardProps) {
                   <MoreHorizontal className="h-4 w-4" />
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
-                  <DropdownMenuItem onClick={() => navigate(`/post/${post.id}`)}>
-                    <Pencil className="h-4 w-4" />
-                    Edit
-                  </DropdownMenuItem>
-                  <DropdownMenuItem variant="destructive" onClick={() => setShowDeleteDialog(true)}>
-                    <Trash2 className="h-4 w-4" />
-                    Delete
-                  </DropdownMenuItem>
+                  {isOwnPost && (
+                    <>
+                      <DropdownMenuItem onClick={() => navigate(`/post/${post.id}`)}>
+                        <Pencil className="h-4 w-4" />
+                        Edit
+                      </DropdownMenuItem>
+                      <DropdownMenuItem variant="destructive" onClick={() => setShowDeleteDialog(true)}>
+                        <Trash2 className="h-4 w-4" />
+                        Delete
+                      </DropdownMenuItem>
+                    </>
+                  )}
+                  {onRemove && (
+                    <DropdownMenuItem variant="destructive" onClick={() => onRemove(post.id)}>
+                      <ShieldAlert className="h-4 w-4" />
+                      Remove
+                    </DropdownMenuItem>
+                  )}
                 </DropdownMenuContent>
               </DropdownMenu>
             )}
@@ -202,12 +216,26 @@ export function PostCard({ post, communityName }: PostCardProps) {
             </div>
           )}
 
+          {/* Tags */}
+          {post.tags && post.tags.length > 0 && (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {post.tags.map((tag) => (
+                <Link key={tag} to={`/tag/${encodeURIComponent(tag)}`}>
+                  <Badge variant="secondary" className="cursor-pointer gap-1 hover:bg-primary/10 hover:text-primary transition-colors">
+                    <Tag className="h-3 w-3" />
+                    {tag}
+                  </Badge>
+                </Link>
+              ))}
+            </div>
+          )}
+
           {/* Actions bar */}
           <div className="mt-2 flex items-center gap-3">
             <div className="flex items-center gap-1 rounded px-2 py-1 text-xs text-muted-foreground">
               <button
                 onClick={() => void handleVote(1)}
-                className="flex h-5 w-5 items-center justify-center rounded hover:text-upvote hover:bg-upvote/10 transition-colors"
+                className={`flex h-5 w-5 items-center justify-center rounded transition-colors ${userVote === 1 ? "text-upvote bg-upvote/10" : "hover:text-upvote hover:bg-upvote/10"}`}
                 aria-label="Upvote"
               >
                 <ArrowBigUp className="h-4 w-4" />
@@ -217,7 +245,7 @@ export function PostCard({ post, communityName }: PostCardProps) {
               </span>
               <button
                 onClick={() => void handleVote(-1)}
-                className="flex h-5 w-5 items-center justify-center rounded hover:text-downvote hover:bg-downvote/10 transition-colors"
+                className={`flex h-5 w-5 items-center justify-center rounded transition-colors ${userVote === -1 ? "text-downvote bg-downvote/10" : "hover:text-downvote hover:bg-downvote/10"}`}
                 aria-label="Downvote"
               >
                 <ArrowBigDown className="h-4 w-4" />

@@ -3,6 +3,7 @@ import type { Post } from "@/types"
 import api from "@/lib/axios"
 
 export type FeedSort = "hot" | "new" | "top"
+export type FeedFilter = "all" | "joined"
 
 const PAGE_SIZE = 20
 
@@ -12,9 +13,11 @@ type FeedState = {
   isLoadingMore: boolean
   hasMore: boolean
   sort: FeedSort
+  filter: FeedFilter
   offset: number
   newPostsAvailable: boolean
   setSort: (sort: FeedSort) => void
+  setFilter: (filter: FeedFilter) => void
   fetchFeed: () => Promise<void>
   loadMore: () => Promise<void>
   fetchCommunityPosts: (communityId: string, sort?: FeedSort) => Promise<void>
@@ -29,6 +32,7 @@ export const useFeedStore = create<FeedState>((set, get) => ({
   isLoadingMore: false,
   hasMore: true,
   sort: "hot",
+  filter: "all",
   offset: 0,
   newPostsAvailable: false,
 
@@ -37,12 +41,17 @@ export const useFeedStore = create<FeedState>((set, get) => ({
     get().fetchFeed()
   },
 
+  setFilter: (filter) => {
+    set({ filter, posts: [], offset: 0, hasMore: true, newPostsAvailable: false })
+    get().fetchFeed()
+  },
+
   fetchFeed: async () => {
-    const { sort } = get()
+    const { sort, filter } = get()
     set({ isLoading: true, offset: 0, hasMore: true })
     try {
       const { data } = await api.get("/feed", {
-        params: { sort, limit: PAGE_SIZE, offset: 0 },
+        params: { sort, filter, limit: PAGE_SIZE, offset: 0 },
       })
       set({ posts: data, offset: data.length, hasMore: data.length >= PAGE_SIZE })
     } finally {
@@ -51,12 +60,12 @@ export const useFeedStore = create<FeedState>((set, get) => ({
   },
 
   loadMore: async () => {
-    const { sort, offset, hasMore, isLoadingMore } = get()
+    const { sort, filter, offset, hasMore, isLoadingMore } = get()
     if (!hasMore || isLoadingMore) return
     set({ isLoadingMore: true })
     try {
       const { data } = await api.get("/feed", {
-        params: { sort, limit: PAGE_SIZE, offset },
+        params: { sort, filter, limit: PAGE_SIZE, offset },
       })
       set((s) => ({
         posts: [...s.posts, ...data],

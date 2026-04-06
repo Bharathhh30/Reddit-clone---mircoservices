@@ -1,23 +1,36 @@
 import { useEffect, useMemo, useRef, useCallback } from "react"
-import { useFeedStore, type FeedSort } from "@/store/feedStore"
+import { useFeedStore, type FeedSort, type FeedFilter } from "@/store/feedStore"
 import { useCommunityStore } from "@/store/communityStore"
 import { useAuthStore } from "@/store/authStore"
 import { PostCard } from "./PostCard"
 import { Skeleton } from "@/components/ui/skeleton"
-import { Flame, Clock, TrendingUp, Loader2, RefreshCw } from "lucide-react"
+import { Clock, TrendingUp, Users, Loader2, RefreshCw } from "lucide-react"
 import { useWebSocket } from "@/hooks/useWebSocket"
 
-const SORT_OPTIONS: { value: FeedSort; label: string; icon: React.ReactNode }[] = [
-  { value: "hot", label: "Hot", icon: <Flame className="h-4 w-4" /> },
+type FeedTab = "new" | "top" | "joined"
+
+const TAB_CONFIG: Record<FeedTab, { sort: FeedSort; filter: FeedFilter }> = {
+  new: { sort: "new", filter: "all" },
+  top: { sort: "top", filter: "all" },
+  joined: { sort: "new", filter: "joined" },
+}
+
+const TABS: { value: FeedTab; label: string; icon: React.ReactNode; authOnly?: boolean }[] = [
   { value: "new", label: "New", icon: <Clock className="h-4 w-4" /> },
   { value: "top", label: "Top", icon: <TrendingUp className="h-4 w-4" /> },
+  { value: "joined", label: "Joined", icon: <Users className="h-4 w-4" />, authOnly: true },
 ]
 
 export function FeedPage() {
-  const { posts, isLoading, isLoadingMore, hasMore, sort, newPostsAvailable, setSort, fetchFeed, loadMore, setNewPostsAvailable } =
+  const { posts, isLoading, isLoadingMore, hasMore, sort, filter, newPostsAvailable, setSort, setFilter, fetchFeed, loadMore, setNewPostsAvailable } =
     useFeedStore()
   const communities = useCommunityStore((s) => s.communities)
   const user = useAuthStore((s) => s.user)
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated)
+
+  // Derive active tab from current sort + filter
+  const activeTab: FeedTab =
+    filter === "joined" ? "joined" : sort === "top" ? "top" : "new"
 
   const slugMap = useMemo(() => {
     const map: Record<string, string> = {}
@@ -28,6 +41,20 @@ export function FeedPage() {
   useEffect(() => {
     fetchFeed()
   }, [fetchFeed])
+
+  function handleTabChange(tab: FeedTab) {
+    const config = TAB_CONFIG[tab]
+    // Update both sort and filter together without double-fetch
+    useFeedStore.setState({
+      sort: config.sort,
+      filter: config.filter,
+      posts: [],
+      offset: 0,
+      hasMore: true,
+      newPostsAvailable: false,
+    })
+    fetchFeed()
+  }
 
   // WebSocket: new_post → show banner
   const handleWsMessage = useCallback(
@@ -63,29 +90,31 @@ export function FeedPage() {
     return () => observer.disconnect()
   }, [loadMore])
 
+  const visibleTabs = isAuthenticated ? TABS : TABS.filter((t) => !t.authOnly)
+
   return (
     <div className="space-y-3">
-      {/* Header with sort tabs */}
+      {/* Header */}
       <div className="flex items-center justify-between">
         <h1 className="text-lg font-semibold text-foreground">
-          {user ? "Your Feed" : "Popular Posts"}
+          {activeTab === "joined" ? "Joined Communities" : activeTab === "top" ? "Top Posts" : "Latest Posts"}
         </h1>
       </div>
 
-      {/* Sort tabs */}
+      {/* Feed tabs */}
       <div className="flex gap-1 rounded-lg border border-border bg-card p-1">
-        {SORT_OPTIONS.map((opt) => (
+        {visibleTabs.map((tab) => (
           <button
-            key={opt.value}
-            onClick={() => setSort(opt.value)}
+            key={tab.value}
+            onClick={() => handleTabChange(tab.value)}
             className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
-              sort === opt.value
+              activeTab === tab.value
                 ? "bg-primary text-primary-foreground"
                 : "text-muted-foreground hover:bg-muted hover:text-foreground"
             }`}
           >
-            {opt.icon}
-            {opt.label}
+            {tab.icon}
+            {tab.label}
           </button>
         ))}
       </div>
@@ -114,7 +143,7 @@ export function FeedPage() {
       ) : posts.length === 0 ? (
         <div className="rounded-md border border-border bg-card p-8 text-center">
           <p className="text-sm text-muted-foreground">
-            {user
+            {activeTab === "joined"
               ? "No posts from your communities yet. Join some communities to see posts here!"
               : "No posts yet. Be the first to create one!"}
           </p>

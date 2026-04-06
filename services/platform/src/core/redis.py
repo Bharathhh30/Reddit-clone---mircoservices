@@ -6,18 +6,26 @@ from .config import settings
 
 logger = logging.getLogger(__name__)
 
-redis_client: aioredis.Redis = aioredis.from_url(
-    settings.REDIS_URL,
-    decode_responses=True,
-)
+_redis_client: aioredis.Redis | None = None
 
 IDEMPOTENCY_TTL = 60 * 60 * 24 * 7  # 7 days
 
 
+def get_redis() -> aioredis.Redis:
+    global _redis_client
+    if _redis_client is None:
+        _redis_client = aioredis.from_url(
+            settings.REDIS_URL,
+            decode_responses=True,
+        )
+    return _redis_client
+
+
 async def is_processed(event_id: str) -> bool:
     """Return True if this event_id has already been handled."""
+    r = get_redis()
     key = f"platform:processed:{event_id}"
-    result = await redis_client.exists(key) == 1
+    result = await r.exists(key) == 1
     if result:
         logger.info(f"[Redis HIT] idempotency key exists: {key}")
     else:
@@ -27,6 +35,7 @@ async def is_processed(event_id: str) -> bool:
 
 async def mark_processed(event_id: str) -> None:
     """Mark event_id as handled. Call AFTER successful DB write."""
+    r = get_redis()
     key = f"platform:processed:{event_id}"
-    await redis_client.set(key, "1", ex=IDEMPOTENCY_TTL)
+    await r.set(key, "1", ex=IDEMPOTENCY_TTL)
     logger.info(f"[Redis SET] idempotency key stored: {key} (TTL={IDEMPOTENCY_TTL}s)")

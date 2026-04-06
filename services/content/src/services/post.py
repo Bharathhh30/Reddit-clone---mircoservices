@@ -4,17 +4,21 @@ from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..repositories.post import PostRepository
+from ..repositories.vote import VoteRepository
+from ..repositories.tag import TagRepository
 from ..schemas.post import PostCreate, PostUpdate, PostResponse
 from ..core.community_client import check_community_ban, check_community_membership
 from ..core.rabbitmq import publish_post_created, publish_post_updated
-from ..core.enums import PostType
-from ..core.redis import get_cached, set_cached, invalidate, invalidate_pattern
+from ..core.enums import PostType, VoteType
+from ..core.redis import get_cached, set_cached, invalidate, invalidate_pattern, get_redis
 
 
 class PostService:
     def __init__(self, db: AsyncSession):
         self.db = db
         self.repo = PostRepository(db)
+        self.vote_repo = VoteRepository(db)
+        self.tag_repo = TagRepository(db)
 
     @staticmethod
     def _infer_post_type(data: PostCreate) -> PostType:
@@ -64,35 +68,71 @@ class PostService:
 
         await invalidate_pattern(f"content:community_posts:{post.community_id}:*")
 
-        return PostResponse.model_validate(post)
+        response = PostResponse.model_validate(post)
 
-    async def get_post(self, post_id: uuid.UUID) -> PostResponse:
+        if data.tags:
+            response.tags = await self.tag_repo.set_post_tags(post.id, data.tags)
+            await self.db.commit()
+            await self._update_community_recent_tags(data.community_id, data.tags)
+
+        return response
+
+    async def get_post(self, post_id: uuid.UUID, user_id: Optional[uuid.UUID] = None) -> PostResponse:
         cache_key = f"content:post:{post_id}"
         cached = await get_cached(cache_key)
         if cached:
-            return PostResponse(**cached)
+            response = PostResponse(**cached)
+        else:
+            post = await self.repo.get_by_id(post_id)
+            if not post:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND, detail="Post not found"
+                )
+            response = PostResponse.model_validate(post)
+            response.tags = await self.tag_repo.get_post_tags(post_id)
+            if not post.is_removed:
+                await set_cached(cache_key, response.model_dump())
 
-        post = await self.repo.get_by_id(post_id)
-        if not post:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND, detail="Post not found"
-            )
-        response = PostResponse.model_validate(post)
-        if not post.is_removed:
-            await set_cached(cache_key, response.model_dump())
+        if user_id:
+            votes = await self.vote_repo.get_user_votes_for_targets(user_id, [response.id], VoteType.POST)
+            response.user_vote = votes.get(response.id)
         return response
 
     async def list_community_posts(
-        self, community_id: uuid.UUID, limit: int = 20, offset: int = 0, sort: str = "hot"
+        self, community_id: uuid.UUID, limit: int = 20, offset: int = 0, sort: str = "hot",
+        user_id: Optional[uuid.UUID] = None,
     ) -> List[PostResponse]:
         posts = await self.repo.list_by_community(community_id, limit, offset, sort)
-        return [PostResponse.model_validate(p) for p in posts]
+        responses = [PostResponse.model_validate(p) for p in posts]
+        if responses:
+            tags_map = await self.tag_repo.get_posts_tags([r.id for r in responses])
+            for r in responses:
+                r.tags = tags_map.get(r.id, [])
+        if user_id and responses:
+            votes = await self.vote_repo.get_user_votes_for_targets(
+                user_id, [r.id for r in responses], VoteType.POST
+            )
+            for r in responses:
+                r.user_vote = votes.get(r.id)
+        return responses
 
     async def list_user_posts(
-        self, author_id: uuid.UUID, limit: int = 20, offset: int = 0
+        self, author_id: uuid.UUID, limit: int = 20, offset: int = 0,
+        user_id: Optional[uuid.UUID] = None,
     ) -> List[PostResponse]:
         posts = await self.repo.list_by_author(author_id, limit, offset)
-        return [PostResponse.model_validate(p) for p in posts]
+        responses = [PostResponse.model_validate(p) for p in posts]
+        if responses:
+            tags_map = await self.tag_repo.get_posts_tags([r.id for r in responses])
+            for r in responses:
+                r.tags = tags_map.get(r.id, [])
+        if user_id and responses:
+            votes = await self.vote_repo.get_user_votes_for_targets(
+                user_id, [r.id for r in responses], VoteType.POST
+            )
+            for r in responses:
+                r.user_vote = votes.get(r.id)
+        return responses
 
     async def update_post(
         self, post_id: uuid.UUID, data: PostUpdate, user_id: uuid.UUID
@@ -108,8 +148,17 @@ class PostService:
             )
 
         updates = data.model_dump(exclude_none=True)
+        tag_names = updates.pop("tags", None)
         post = await self.repo.update(post, **updates)
         await self.db.commit()
+
+        response = PostResponse.model_validate(post)
+        if tag_names is not None:
+            response.tags = await self.tag_repo.set_post_tags(post.id, tag_names)
+            await self.db.commit()
+            await self._update_community_recent_tags(post.community_id, tag_names)
+        else:
+            response.tags = await self.tag_repo.get_post_tags(post.id)
 
         await publish_post_updated(
             post_id=str(post.id),
@@ -121,7 +170,7 @@ class PostService:
         await invalidate(f"content:post:{post_id}")
         await invalidate_pattern(f"content:community_posts:{post.community_id}:*")
 
-        return PostResponse.model_validate(post)
+        return response
 
     async def delete_post(self, post_id: uuid.UUID, user_id: uuid.UUID) -> None:
         post = await self.repo.get_by_id(post_id)
@@ -175,3 +224,53 @@ class PostService:
         """Mod dashboard: all soft-removed posts in a community."""
         posts = await self.repo.list_removed_by_community(community_id, limit, offset)
         return [PostResponse.model_validate(p) for p in posts]
+
+    async def list_posts_by_tag(
+        self, tag_name: str, limit: int = 20, offset: int = 0,
+        user_id: Optional[uuid.UUID] = None,
+    ) -> List[PostResponse]:
+        post_ids = await self.tag_repo.get_post_ids_by_tag(tag_name, limit, offset)
+        if not post_ids:
+            return []
+        posts = []
+        for pid in post_ids:
+            post = await self.repo.get_by_id(pid)
+            if post and not post.is_removed:
+                posts.append(post)
+        responses = [PostResponse.model_validate(p) for p in posts]
+        if responses:
+            tags_map = await self.tag_repo.get_posts_tags([r.id for r in responses])
+            for r in responses:
+                r.tags = tags_map.get(r.id, [])
+        if user_id and responses:
+            votes = await self.vote_repo.get_user_votes_for_targets(
+                user_id, [r.id for r in responses], VoteType.POST
+            )
+            for r in responses:
+                r.user_vote = votes.get(r.id)
+        return responses
+
+    RECENT_TAGS_KEY = "content:community_recent_tags:{community_id}"
+    RECENT_TAGS_MAX = 20
+    RECENT_TAGS_TTL = 60 * 60 * 24 * 7  # 7 days
+
+    async def _update_community_recent_tags(
+        self, community_id: uuid.UUID, tag_names: List[str]
+    ) -> None:
+        r = get_redis()
+        key = self.RECENT_TAGS_KEY.format(community_id=community_id)
+        for tag in tag_names:
+            await r.zincrby(key, 1, tag.strip().lower())
+        await r.zremrangebyrank(key, 0, -(self.RECENT_TAGS_MAX + 1))
+        await r.expire(key, self.RECENT_TAGS_TTL)
+
+    @staticmethod
+    async def get_community_recent_tags(community_id: uuid.UUID, limit: int = 15) -> List[str]:
+        r = get_redis()
+        key = PostService.RECENT_TAGS_KEY.format(community_id=community_id)
+        tags = await r.zrevrange(key, 0, limit - 1)
+        return list(tags)
+
+    async def get_community_stats(self, community_id: uuid.UUID) -> dict:
+        """Return post stats needed for community health score calculation."""
+        return await self.repo.get_community_stats(community_id)

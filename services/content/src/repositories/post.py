@@ -1,7 +1,8 @@
 import uuid
+from datetime import datetime, timedelta, timezone
 from typing import Optional, List
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, desc, update
+from sqlalchemy import select, desc, update, func
 from ..models.post import Post
 
 
@@ -117,3 +118,46 @@ class PostRepository:
             update(Post).where(Post.author_id == author_id).values(**values)
         )
         await self.db.flush()
+
+    async def get_community_stats(self, community_id: uuid.UUID) -> dict:
+        """Return health-score inputs for a single community."""
+        one_week_ago = datetime.now(timezone.utc) - timedelta(days=7)
+
+        # posts created this week
+        r = await self.db.execute(
+            select(func.count())
+            .select_from(Post)
+            .where(Post.community_id == community_id, Post.is_removed == False, Post.created_at >= one_week_ago)
+        )
+        posts_this_week = r.scalar() or 0
+
+        # average comments per post
+        r = await self.db.execute(
+            select(func.coalesce(func.avg(Post.comment_count), 0))
+            .select_from(Post)
+            .where(Post.community_id == community_id, Post.is_removed == False)
+        )
+        avg_comments = float(r.scalar() or 0)
+
+        # average vote score
+        r = await self.db.execute(
+            select(func.coalesce(func.avg(Post.vote_score), 0))
+            .select_from(Post)
+            .where(Post.community_id == community_id, Post.is_removed == False)
+        )
+        avg_vote_score = float(r.scalar() or 0)
+
+        # total post count
+        r = await self.db.execute(
+            select(func.count())
+            .select_from(Post)
+            .where(Post.community_id == community_id, Post.is_removed == False)
+        )
+        total_posts = r.scalar() or 0
+
+        return {
+            "posts_this_week": posts_this_week,
+            "avg_comments": avg_comments,
+            "avg_vote_score": avg_vote_score,
+            "total_posts": total_posts,
+        }

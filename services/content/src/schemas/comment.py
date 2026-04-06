@@ -34,6 +34,7 @@ class CommentResponse(BaseModel):
     vote_score: int
     is_deleted: bool
     is_edited: bool
+    user_vote: Optional[int] = None
     created_at: datetime
     replies: List["CommentResponse"] = []
 

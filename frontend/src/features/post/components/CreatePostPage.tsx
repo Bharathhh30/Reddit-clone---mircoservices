@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from "react-router-dom"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
-import { ImagePlus, X } from "lucide-react"
+import { ImagePlus, X, Tag } from "lucide-react"
 import { useCommunityStore } from "@/store/communityStore"
 import { useAuthStore } from "@/store/authStore"
 import { useEffect } from "react"
@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Label } from "@/components/ui/label"
+import { Badge } from "@/components/ui/badge"
 import {
   Select,
   SelectContent,
@@ -48,6 +49,9 @@ export function CreatePostPage() {
   const [imageFile, setImageFile] = useState<File | null>(null)
   const [imagePreview, setImagePreview] = useState<string | null>(null)
   const [isUploading, setIsUploading] = useState(false)
+  const [tags, setTags] = useState<string[]>([])
+  const [tagInput, setTagInput] = useState("")
+  const [recentTags, setRecentTags] = useState<string[]>([])
 
   const preselectedCommunityId = searchParams.get("community") ?? ""
 
@@ -75,6 +79,7 @@ export function CreatePostPage() {
         if (user?.id) {
           void checkBanStatus(found.id, user.id).then(setIsBannedFromSelected)
         }
+        void fetchRecentTags(found.id)
       }
     }
   }, [preselectedCommunityId, communities, setValue, user?.id, checkBanStatus])
@@ -106,6 +111,34 @@ export function CreatePostPage() {
     if (fileInputRef.current) fileInputRef.current.value = ""
   }
 
+  function addTag() {
+    const t = tagInput.trim().toLowerCase()
+    if (t && !tags.includes(t) && tags.length < 10) {
+      setTags([...tags, t])
+    }
+    setTagInput("")
+  }
+
+  function removeTag(tag: string) {
+    setTags(tags.filter((t) => t !== tag))
+  }
+
+  function handleTagKeyDown(e: React.KeyboardEvent) {
+    if (e.key === "Enter" || e.key === ",") {
+      e.preventDefault()
+      addTag()
+    }
+  }
+
+  async function fetchRecentTags(communityId: string) {
+    try {
+      const { data } = await api.get(`/posts/community/${communityId}/recent-tags`)
+      setRecentTags(data)
+    } catch {
+      setRecentTags([])
+    }
+  }
+
   async function onSubmit(data: PostForm) {
     setError("")
     try {
@@ -135,6 +168,8 @@ export function CreatePostPage() {
 
       if (activeTab === "link" && data.link_url) payload.link_url = data.link_url
 
+      if (tags.length > 0) payload.tags = tags
+
       const { data: post } = await api.post("/posts/", payload)
       navigate(`/post/${post.id}`)
     } catch (err: unknown) {
@@ -161,6 +196,7 @@ export function CreatePostPage() {
             if (user?.id) {
               void checkBanStatus(v as string, user.id).then(setIsBannedFromSelected)
             }
+            void fetchRecentTags(v as string)
           }}
         >
           <SelectTrigger className="w-64">
@@ -284,6 +320,60 @@ export function CreatePostPage() {
             )}
           </div>
         )}
+
+        {/* Tags */}
+        <div>
+          <Label htmlFor="tags">Tags <span className="text-muted-foreground font-normal">(optional, up to 10)</span></Label>
+          <div className="mt-1 flex gap-2">
+            <Input
+              id="tags"
+              placeholder="Add a tag and press Enter"
+              value={tagInput}
+              onChange={(e) => setTagInput(e.target.value)}
+              onKeyDown={handleTagKeyDown}
+              className="flex-1"
+            />
+            <Button type="button" variant="outline" size="sm" onClick={addTag} disabled={!tagInput.trim() || tags.length >= 10}>
+              <Tag className="h-4 w-4 mr-1" /> Add
+            </Button>
+          </div>
+          {tags.length > 0 && (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {tags.map((tag) => (
+                <Badge key={tag} variant="default" className="gap-1">
+                  {tag}
+                  <button type="button" onClick={() => removeTag(tag)} className="ml-0.5 hover:text-destructive-foreground">
+                    <X className="h-3 w-3" />
+                  </button>
+                </Badge>
+              ))}
+            </div>
+          )}
+          {recentTags.length > 0 && (
+            <div className="mt-3">
+              <p className="text-xs text-muted-foreground mb-1.5">Popular in this community:</p>
+              <div className="flex flex-wrap gap-1.5">
+                {recentTags
+                  .filter((t) => !tags.includes(t))
+                  .map((tag) => (
+                    <Badge
+                      key={tag}
+                      variant="outline"
+                      className="cursor-pointer gap-1 hover:bg-primary/10 hover:text-primary transition-colors"
+                      onClick={() => {
+                        if (tags.length < 10 && !tags.includes(tag)) {
+                          setTags([...tags, tag])
+                        }
+                      }}
+                    >
+                      <Tag className="h-3 w-3" />
+                      {tag}
+                    </Badge>
+                  ))}
+              </div>
+            </div>
+          )}
+        </div>
 
         {error && (
           <p className="text-sm text-destructive">{error}</p>

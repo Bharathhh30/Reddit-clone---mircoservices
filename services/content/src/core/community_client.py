@@ -12,7 +12,7 @@ logger = logging.getLogger(__name__)
 async def check_community_ban(community_id: UUID, user_id: UUID) -> bool:
     """Returns True if the user is banned."""
     try:
-        url = f"{settings.COMMUNITY_SERVICE_URL}/communities/{community_id}/members/{user_id}/ban"
+        url = f"{settings.COMMUNITY_SERVICE_URL}/v1/communities/{community_id}/members/{user_id}/ban"
         async with httpx.AsyncClient() as client:
             response = await client.get(url, timeout=5.0)
             if response.status_code == 200:
@@ -25,7 +25,7 @@ async def check_community_ban(community_id: UUID, user_id: UUID) -> bool:
 async def check_community_membership(community_id: UUID, user_id: UUID) -> dict | None:
     """Returns member dict or None if not a member."""
     try:
-        url = f"{settings.COMMUNITY_SERVICE_URL}/communities/{community_id}/members/{user_id}"
+        url = f"{settings.COMMUNITY_SERVICE_URL}/v1/communities/{community_id}/members/{user_id}"
         async with httpx.AsyncClient() as client:
             response = await client.get(url, timeout=5.0)
             if response.status_code == 200:
@@ -38,7 +38,7 @@ async def check_community_membership(community_id: UUID, user_id: UUID) -> dict 
 async def get_user_community_ids(user_id: UUID) -> List[UUID]:
     """Returns list of community UUIDs the user is a member of."""
     try:
-        url = f"{settings.COMMUNITY_SERVICE_URL}/communities/user/{user_id}/community-ids"
+        url = f"{settings.COMMUNITY_SERVICE_URL}/v1/communities/user/{user_id}/community-ids"
         async with httpx.AsyncClient() as client:
             response = await client.get(url, timeout=5.0)
             if response.status_code == 200:

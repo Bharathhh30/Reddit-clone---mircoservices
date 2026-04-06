@@ -7,6 +7,7 @@ from .search import PostSearchResult
 
 class BannedUserInfo(BaseModel):
     user_id: UUID
+    username: str | None = None
     banned_by: UUID
     reason: str | None
     banned_until: datetime

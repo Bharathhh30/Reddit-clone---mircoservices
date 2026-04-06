@@ -14,6 +14,7 @@ from src.core.config import settings
 from src.models.post import Post  # noqa
 from src.models.comment import Comment  # noqa
 from src.models.vote import Vote  # noqa
+from src.models.tag import Tag, PostTag  # noqa
 
 config = context.config
 config.set_main_option("sqlalchemy.url", settings.DATABASE_URL)

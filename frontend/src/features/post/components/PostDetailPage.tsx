@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, useCallback } from "react"
 import { useParams, Link, useNavigate } from "react-router-dom"
-import { ArrowBigUp, ArrowBigDown, MessageSquare, ArrowLeft, Pencil, Trash2, X, Check } from "lucide-react"
+import { ArrowBigUp, ArrowBigDown, MessageSquare, ArrowLeft, Pencil, Trash2, X, Check, Tag, ShieldAlert, RotateCcw } from "lucide-react"
 import { usePostDetailStore } from "@/store/postDetailStore"
 import { useAuthStore } from "@/store/authStore"
 import { useCommunityStore } from "@/store/communityStore"
@@ -8,6 +8,7 @@ import { useUIStore } from "@/store/uiStore"
 import { CommentSection } from "@/features/comment/components/CommentSection"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Button } from "@/components/ui/button"
+import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import {
@@ -35,9 +36,9 @@ function timeAgo(dateStr: string): string {
 export function PostDetailPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
-  const { post, isLoading, fetchPost, fetchComments, vote, updatePost, deletePost, updateVoteScoreWs } = usePostDetailStore()
+  const { post, isLoading, fetchPost, fetchComments, vote, updatePost, deletePost, removePost, restorePost, updateVoteScoreWs } = usePostDetailStore()
   const { isAuthenticated, user: currentUser } = useAuthStore()
-  const communities = useCommunityStore((s) => s.communities)
+  const { communities, myRole, checkMembership } = useCommunityStore()
 
   const [isEditing, setIsEditing] = useState(false)
   const [editTitle, setEditTitle] = useState("")
@@ -47,6 +48,7 @@ export function PostDetailPage() {
   const [isDeleting, setIsDeleting] = useState(false)
 
   const isOwnPost = currentUser && post && post.author_id === currentUser.id
+  const isMod = myRole === "creator" || myRole === "moderator"
 
   const communitySlug = useMemo(() => {
     if (!post) return undefined
@@ -59,6 +61,13 @@ export function PostDetailPage() {
       fetchComments(id)
     }
   }, [id, fetchPost, fetchComments])
+
+  // Check membership/role for the post's community
+  useEffect(() => {
+    if (post?.community_id && currentUser?.id) {
+      checkMembership(post.community_id, currentUser.id)
+    }
+  }, [post?.community_id, currentUser?.id, checkMembership])
 
   // Track which post the user is viewing (for toast suppression)
   const setViewingPostId = useUIStore((s) => s.setViewingPostId)
@@ -167,8 +176,17 @@ export function PostDetailPage() {
       {post.is_removed ? (
         <article className="rounded-md border border-border bg-card p-6">
           <p className="text-sm text-muted-foreground italic">
-            [Post deleted by u/{post.author_username ?? "unknown"}]
+            [Post removed by moderator]
           </p>
+          {isMod && (
+            <button
+              onClick={() => void restorePost(post.id)}
+              className="mt-2 inline-flex items-center gap-1 text-xs text-primary hover:text-primary/80 transition-colors"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              Restore post
+            </button>
+          )}
         </article>
       ) : (
       <article className="rounded-md border border-border bg-card">
@@ -177,7 +195,7 @@ export function PostDetailPage() {
           <div className="flex w-12 flex-col items-center gap-0.5 py-3 shrink-0">
             <button
               onClick={() => handleVote(1)}
-              className="flex h-7 w-7 items-center justify-center rounded text-muted-foreground hover:text-upvote hover:bg-upvote/10 transition-colors"
+              className={`flex h-7 w-7 items-center justify-center rounded transition-colors ${post.user_vote === 1 ? "text-upvote bg-upvote/10" : "text-muted-foreground hover:text-upvote hover:bg-upvote/10"}`}
               aria-label="Upvote"
             >
               <ArrowBigUp className="h-5 w-5" />
@@ -187,7 +205,7 @@ export function PostDetailPage() {
             </span>
             <button
               onClick={() => handleVote(-1)}
-              className="flex h-7 w-7 items-center justify-center rounded text-muted-foreground hover:text-downvote hover:bg-downvote/10 transition-colors"
+              className={`flex h-7 w-7 items-center justify-center rounded transition-colors ${post.user_vote === -1 ? "text-downvote bg-downvote/10" : "text-muted-foreground hover:text-downvote hover:bg-downvote/10"}`}
               aria-label="Downvote"
             >
               <ArrowBigDown className="h-5 w-5" />
@@ -281,6 +299,20 @@ export function PostDetailPage() {
               </div>
             )}
 
+            {/* Tags */}
+            {post.tags && post.tags.length > 0 && (
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                {post.tags.map((tag) => (
+                  <Link key={tag} to={`/tag/${encodeURIComponent(tag)}`}>
+                    <Badge variant="secondary" className="cursor-pointer gap-1 hover:bg-primary/10 hover:text-primary transition-colors">
+                      <Tag className="h-3 w-3" />
+                      {tag}
+                    </Badge>
+                  </Link>
+                ))}
+              </div>
+            )}
+
             {/* Actions */}
             <div className="mt-4 flex items-center gap-3 border-t border-border pt-3">
               <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -318,6 +350,16 @@ export function PostDetailPage() {
                     Cancel
                   </Button>
                 </>
+              )}
+
+              {isMod && !isEditing && (
+                <button
+                  onClick={() => void removePost(post.id)}
+                  className="flex items-center gap-1 text-xs text-destructive hover:text-destructive/80 transition-colors"
+                >
+                  <ShieldAlert className="h-3.5 w-3.5" />
+                  Remove
+                </button>
               )}
             </div>
           </div>

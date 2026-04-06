@@ -47,6 +47,18 @@ class CommentRepository:
         await self.db.refresh(comment)
         return comment
 
+    async def list_by_author(
+        self, author_id: uuid.UUID, limit: int = 20, offset: int = 0
+    ) -> List[Comment]:
+        result = await self.db.execute(
+            select(Comment)
+            .where(Comment.author_id == author_id, Comment.is_deleted == False)
+            .order_by(desc(Comment.created_at))
+            .limit(limit)
+            .offset(offset)
+        )
+        return list(result.scalars().all())
+
     async def update_author_info(
         self, author_id: uuid.UUID, avatar_url: str | None, username: str | None = None
     ) -> None:

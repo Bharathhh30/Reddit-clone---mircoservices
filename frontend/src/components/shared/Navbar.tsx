@@ -41,6 +41,10 @@ export function Navbar() {
           useUIStore.getState().showToast(`u/${author} commented on your post`, msg.post_id)
         } else if (msg.notification_type === "REPLY_TO_COMMENT") {
           useUIStore.getState().showToast(`u/${author} replied to your comment`, msg.post_id)
+        } else if (msg.notification_type === "UPVOTE_ON_POST") {
+          useUIStore.getState().showToast(`u/${author} upvoted your post`, msg.post_id)
+        } else if (msg.notification_type === "UPVOTE_ON_COMMENT") {
+          useUIStore.getState().showToast(`u/${author} upvoted your comment`, msg.post_id)
         }
       }
     },

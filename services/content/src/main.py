@@ -23,10 +23,10 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Content Service", lifespan=lifespan)
 
-app.include_router(post_router)
-app.include_router(comment_router)
-app.include_router(vote_router)
-app.include_router(feed_router)
+app.include_router(post_router, prefix="/v1")
+app.include_router(comment_router, prefix="/v1")
+app.include_router(vote_router, prefix="/v1")
+app.include_router(feed_router, prefix="/v1")
 
 
 @app.get("/health")

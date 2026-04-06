@@ -7,6 +7,7 @@ class Settings(BaseSettings):
     ALGORITHM: str = "HS256"
     RABBITMQ_URL: str
     REDIS_URL: str
+    CONTENT_SERVICE_URL: str = "http://localhost:8004"
 
     model_config = SettingsConfigDict(env_file=".env")
 

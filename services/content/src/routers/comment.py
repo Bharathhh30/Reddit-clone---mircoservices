@@ -2,7 +2,7 @@ import uuid
 from typing import List
 from fastapi import APIRouter, Depends, status
 from ..schemas.comment import CommentCreate, CommentUpdate, CommentResponse
-from ..core.dependencies import CurrentUser, CommentServiceDep
+from ..core.dependencies import CurrentUser, OptionalUser, CommentServiceDep
 
 router = APIRouter(prefix="/comments", tags=["comments"])
 
@@ -16,9 +16,19 @@ async def create_comment(
     return await svc.create_comment(data, auth_user.id, auth_user.username, auth_user.avatar_url)
 
 
+@router.get("/user/{author_id}", response_model=List[CommentResponse])
+async def list_user_comments(
+    author_id: uuid.UUID,
+    svc: CommentServiceDep,
+    limit: int = 20,
+    offset: int = 0,
+):
+    return await svc.list_user_comments(author_id, limit, offset)
+
+
 @router.get("/post/{post_id}", response_model=List[CommentResponse])
-async def get_post_comments(post_id: uuid.UUID, svc: CommentServiceDep):
-    return await svc.get_post_comments(post_id)
+async def get_post_comments(post_id: uuid.UUID, svc: CommentServiceDep, auth_user: OptionalUser):
+    return await svc.get_post_comments(post_id, user_id=auth_user.id if auth_user else None)
 
 
 @router.put("/{comment_id}", response_model=CommentResponse)

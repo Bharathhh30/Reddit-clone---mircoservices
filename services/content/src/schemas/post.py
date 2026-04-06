@@ -12,6 +12,7 @@ class PostCreate(BaseModel):
     media_url: Optional[str] = None
     link_url: Optional[str] = None
     community_id: uuid.UUID
+    tags: Optional[list[str]] = None
 
     model_config = {
         "json_schema_extra": {
@@ -21,6 +22,7 @@ class PostCreate(BaseModel):
                 "media_url": "link",
                 "link_url": "link",
                 "community_id": "00000000-0000-0000-0000-000000000001",
+                "tags": ["python", "fastapi"],
             }
         }
     }
@@ -31,6 +33,7 @@ class PostUpdate(BaseModel):
     body: Optional[str] = None
     media_url: Optional[str] = None
     link_url: Optional[str] = None
+    tags: Optional[list[str]] = None
 
 
 class PostResponse(BaseModel):
@@ -47,6 +50,8 @@ class PostResponse(BaseModel):
     vote_score: int
     comment_count: int
     is_removed: bool
+    user_vote: Optional[int] = None
+    tags: list[str] = []
     created_at: datetime
     updated_at: datetime
 

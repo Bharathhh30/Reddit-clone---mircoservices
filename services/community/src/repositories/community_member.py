@@ -1,7 +1,8 @@
 import uuid
+from datetime import datetime, timedelta, timezone
 from typing import List, Optional
 
-from sqlalchemy import select, update
+from sqlalchemy import func as sa_func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.enums import CommunityRole, MemberStatus
@@ -77,6 +78,19 @@ class CommunityMemberRepository:
         await self.db.delete(member)
         await self.db.commit()
         return True
+
+    async def get_new_members_this_week_count(self, community_id: uuid.UUID) -> int:
+        one_week_ago = datetime.now(timezone.utc) - timedelta(days=7)
+        result = await self.db.execute(
+            select(sa_func.count())
+            .select_from(CommunityMember)
+            .where(
+                CommunityMember.community_id == community_id,
+                CommunityMember.status == MemberStatus.ACTIVE,
+                CommunityMember.joined_at >= one_week_ago,
+            )
+        )
+        return result.scalar() or 0
 
     async def get_by_user(self, user_id: uuid.UUID) -> List[CommunityMember]:
         result = await self.db.execute(

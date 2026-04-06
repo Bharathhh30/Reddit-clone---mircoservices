@@ -1,7 +1,10 @@
 from typing import List, Optional
 from uuid import UUID
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from ..database import get_db
 
 from ..core.dependencies import current_user_dependency, community_service_dependency
 from ..schemas.community import (
@@ -33,6 +36,15 @@ async def create_community(
 @router.get("/", response_model=List[CommunityResponse])
 async def list_communities(service: community_service_dependency):
     return await service.get_all()
+
+
+@router.post("/health-scores/recalculate")
+async def recalculate_health_scores(db: AsyncSession = Depends(get_db)):
+    """Recalculate health scores for all communities (admin/internal)."""
+    from ..services.health import CommunityHealthService
+    svc = CommunityHealthService(db)
+    count = await svc.calculate_and_update_all()
+    return {"updated": count}
 
 
 @router.get("/my-memberships", response_model=List[CommunityMemberResponse])

@@ -27,6 +27,7 @@ type CommentNode = {
   vote_score: number
   is_deleted: boolean
   is_edited: boolean
+  user_vote: number | null
   created_at: string
   replies: CommentNode[]
 }
@@ -48,6 +49,7 @@ function CommentItem({ comment, postId }: { comment: CommentNode; postId: string
   const [replyText, setReplyText] = useState("")
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [localScore, setLocalScore] = useState(comment.vote_score)
+  const [localUserVote, setLocalUserVote] = useState<number | null>(comment.user_vote ?? null)
   const [isEditing, setIsEditing] = useState(false)
   const [editText, setEditText] = useState("")
   const [isSaving, setIsSaving] = useState(false)
@@ -75,6 +77,7 @@ function CommentItem({ comment, postId }: { comment: CommentNode; postId: string
     try {
       const result = await vote(comment.id, "comment", value)
       setLocalScore(result.vote_score)
+      setLocalUserVote(result.vote?.value ?? null)
     } catch { /* ignore */ }
   }
 
@@ -112,7 +115,7 @@ function CommentItem({ comment, postId }: { comment: CommentNode; postId: string
         <div className="flex flex-col items-center gap-0.5 pt-0.5 shrink-0">
           <button
             onClick={() => handleVote(1)}
-            className="flex h-5 w-5 items-center justify-center rounded text-muted-foreground hover:text-upvote transition-colors"
+            className={`flex h-5 w-5 items-center justify-center rounded transition-colors ${localUserVote === 1 ? "text-upvote" : "text-muted-foreground hover:text-upvote"}`}
             aria-label="Upvote"
           >
             <ArrowBigUp className="h-4 w-4" />
@@ -122,7 +125,7 @@ function CommentItem({ comment, postId }: { comment: CommentNode; postId: string
           </span>
           <button
             onClick={() => handleVote(-1)}
-            className="flex h-5 w-5 items-center justify-center rounded text-muted-foreground hover:text-downvote transition-colors"
+            className={`flex h-5 w-5 items-center justify-center rounded transition-colors ${localUserVote === -1 ? "text-downvote" : "text-muted-foreground hover:text-downvote"}`}
             aria-label="Downvote"
           >
             <ArrowBigDown className="h-4 w-4" />

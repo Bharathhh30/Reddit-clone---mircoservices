@@ -12,7 +12,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { Users, Calendar, Shield, AlertTriangle, Flame, Clock, TrendingUp } from "lucide-react"
+import { Users, Calendar, Shield, AlertTriangle, Clock, TrendingUp, ShieldAlert, RotateCcw, Activity } from "lucide-react"
+import api from "@/lib/axios"
+import type { Post } from "@/types"
 import { CommunitySettings } from "./CommunitySettings"
 
 function formatDate(dateStr: string) {
@@ -21,6 +23,26 @@ function formatDate(dateStr: string) {
     day: "numeric",
     year: "numeric",
   })
+}
+
+function timeAgo(dateStr: string): string {
+  const seconds = Math.floor((Date.now() - new Date(dateStr).getTime()) / 1000)
+  if (seconds < 60) return "just now"
+  const minutes = Math.floor(seconds / 60)
+  if (minutes < 60) return `${minutes}m ago`
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return `${hours}h ago`
+  const days = Math.floor(hours / 24)
+  if (days < 30) return `${days}d ago`
+  return new Date(dateStr).toLocaleDateString()
+}
+
+function getHealthInfo(score: number | null): { label: string; color: string; bg: string; percent: number } {
+  if (score === null || score < 0) return { label: "No data", color: "text-muted-foreground", bg: "bg-muted", percent: 0 }
+  if (score < 0.3) return { label: "Low", color: "text-red-500", bg: "bg-red-500", percent: Math.round(score * 100) }
+  if (score < 0.6) return { label: "Moderate", color: "text-yellow-500", bg: "bg-yellow-500", percent: Math.round(score * 100) }
+  if (score < 0.8) return { label: "Good", color: "text-green-500", bg: "bg-green-500", percent: Math.round(score * 100) }
+  return { label: "Thriving", color: "text-emerald-500", bg: "bg-emerald-500", percent: Math.round(score * 100) }
 }
 
 export function CommunityPage() {
@@ -32,10 +54,12 @@ export function CommunityPage() {
   const leaveCommunity = useCommunityStore((s) => s.leaveCommunity)
   const [membersOpen, setMembersOpen] = useState(false)
   const [removedAlertOpen, setRemovedAlertOpen] = useState(false)
-  const [communitySort, setCommunitySort] = useState<FeedSort>("hot")
+  const [communitySort, setCommunitySort] = useState<FeedSort>("new")
+  const [showRemoved, setShowRemoved] = useState(false)
+  const [removedPosts, setRemovedPosts] = useState<Post[]>([])
+  const [removedLoading, setRemovedLoading] = useState(false)
 
   const SORT_OPTIONS: { value: FeedSort; label: string; icon: React.ReactNode }[] = [
-    { value: "hot", label: "Hot", icon: <Flame className="h-4 w-4" /> },
     { value: "new", label: "New", icon: <Clock className="h-4 w-4" /> },
     { value: "top", label: "Top", icon: <TrendingUp className="h-4 w-4" /> },
   ]
@@ -51,6 +75,36 @@ export function CommunityPage() {
   useEffect(() => {
     if (community?.id && user?.id) checkMembership(community.id, user.id)
   }, [community?.id, user?.id, checkMembership])
+
+  const isMod = myRole === "creator" || myRole === "moderator"
+
+  async function fetchRemovedPosts() {
+    if (!community) return
+    setRemovedLoading(true)
+    try {
+      const { data } = await api.get(`/posts/community/${community.id}/removed`)
+      setRemovedPosts(data)
+    } catch {
+      setRemovedPosts([])
+    } finally {
+      setRemovedLoading(false)
+    }
+  }
+
+  async function handleRemovePost(postId: string) {
+    try {
+      await api.post(`/posts/${postId}/remove`)
+      if (community) fetchCommunityPosts(community.id, communitySort)
+    } catch { /* ignore */ }
+  }
+
+  async function handleRestorePost(postId: string) {
+    try {
+      await api.post(`/posts/${postId}/restore`)
+      fetchRemovedPosts()
+      if (community) fetchCommunityPosts(community.id, communitySort)
+    } catch { /* ignore */ }
+  }
 
   async function handleJoin() {
     if (!community) return
@@ -204,6 +258,23 @@ export function CommunityPage() {
             <Shield className="h-3.5 w-3.5" />
             <span className="capitalize">{community.community_type}</span>
           </div>
+          {(() => {
+            const health = getHealthInfo(community.health_score)
+            return (
+              <div className="flex items-center gap-1.5" title={`Community health: ${health.percent}%`}>
+                <Activity className={`h-3.5 w-3.5 ${health.color}`} />
+                <div className="flex items-center gap-1.5">
+                  <div className="h-1.5 w-16 rounded-full bg-secondary overflow-hidden">
+                    <div
+                      className={`h-full rounded-full ${health.bg} transition-all`}
+                      style={{ width: `${health.percent}%` }}
+                    />
+                  </div>
+                  <span className={`font-medium ${health.color}`}>{health.label}</span>
+                </div>
+              </div>
+            )
+          })()}
         </div>
 
         {community.rules && (
@@ -235,9 +306,13 @@ export function CommunityPage() {
           to={`/submit?community=${community.id}`}
           className="flex items-center gap-3 rounded-md border border-border bg-card p-3 hover:border-muted-foreground/30 transition-colors"
         >
-          <div className="flex h-8 w-8 items-center justify-center rounded-full bg-secondary text-muted-foreground text-sm">
-            {user?.username?.[0]?.toUpperCase() ?? "U"}
-          </div>
+          {user?.avatar_url ? (
+            <img src={user.avatar_url} alt={user.username} className="h-8 w-8 rounded-full object-cover" />
+          ) : (
+            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-secondary text-muted-foreground text-sm">
+              {user?.username?.[0]?.toUpperCase() ?? "U"}
+            </div>
+          )}
           <span className="flex-1 text-sm text-muted-foreground">Create Post</span>
         </Link>
       )}
@@ -263,9 +338,9 @@ export function CommunityPage() {
         {SORT_OPTIONS.map((opt) => (
           <button
             key={opt.value}
-            onClick={() => setCommunitySort(opt.value)}
+            onClick={() => { setCommunitySort(opt.value); setShowRemoved(false) }}
             className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
-              communitySort === opt.value
+              !showRemoved && communitySort === opt.value
                 ? "bg-secondary text-foreground"
                 : "text-muted-foreground hover:text-foreground hover:bg-secondary/50"
             }`}
@@ -274,10 +349,62 @@ export function CommunityPage() {
             {opt.label}
           </button>
         ))}
+        {isMod && (
+          <button
+            onClick={() => { setShowRemoved(true); fetchRemovedPosts() }}
+            className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
+              showRemoved
+                ? "bg-destructive/10 text-destructive"
+                : "text-muted-foreground hover:text-foreground hover:bg-secondary/50"
+            }`}
+          >
+            <ShieldAlert className="h-4 w-4" />
+            Removed
+          </button>
+        )}
       </div>
 
       {/* Posts */}
-      {postsLoading ? (
+      {showRemoved ? (
+        removedLoading ? (
+          <div className="space-y-3">
+            {Array.from({ length: 3 }).map((_, i) => (
+              <Skeleton key={i} className="h-28 w-full rounded-md" />
+            ))}
+          </div>
+        ) : removedPosts.length === 0 ? (
+          <p className="py-8 text-center text-sm text-muted-foreground">
+            No removed posts.
+          </p>
+        ) : (
+          <div className="space-y-3">
+            {removedPosts.map((rp) => (
+              <article key={rp.id} className="rounded-md border border-destructive/20 bg-card p-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex-1 min-w-0">
+                    <h3 className="text-sm font-semibold text-foreground truncate">{rp.title}</h3>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      by u/{rp.author_username ?? "unknown"} · {timeAgo(rp.created_at)}
+                    </p>
+                    {rp.body && (
+                      <p className="mt-1 text-xs text-muted-foreground line-clamp-2">{rp.body}</p>
+                    )}
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => void handleRestorePost(rp.id)}
+                    className="shrink-0 gap-1"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    Restore
+                  </Button>
+                </div>
+              </article>
+            ))}
+          </div>
+        )
+      ) : postsLoading ? (
         <div className="space-y-3">
           {Array.from({ length: 3 }).map((_, i) => (
             <Skeleton key={i} className="h-28 w-full rounded-md" />
@@ -290,7 +417,12 @@ export function CommunityPage() {
       ) : (
         <div className="space-y-3">
           {posts.map((post) => (
-            <PostCard key={post.id} post={post} communityName={community.slug} />
+            <PostCard
+              key={post.id}
+              post={post}
+              communityName={community.slug}
+              onRemove={isMod ? handleRemovePost : undefined}
+            />
           ))}
         </div>
       )}

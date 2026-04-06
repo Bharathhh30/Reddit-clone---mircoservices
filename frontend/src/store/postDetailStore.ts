@@ -15,6 +15,7 @@ type CommentNode = {
   vote_score: number
   is_deleted: boolean
   is_edited: boolean
+  user_vote: number | null
   created_at: string
   replies: CommentNode[]
 }
@@ -30,9 +31,12 @@ type PostDetailState = {
   deleteComment: (commentId: string) => Promise<void>
   updatePost: (postId: string, data: { title?: string; body?: string }) => Promise<void>
   deletePost: (postId: string) => Promise<void>
+  removePost: (postId: string) => Promise<void>
+  restorePost: (postId: string) => Promise<void>
   vote: (targetId: string, targetType: "post" | "comment", value: 1 | -1) => Promise<{
     action: string
     vote_score: number
+    vote: { value: number } | null
   }>
   updateVoteScoreWs: (targetId: string, targetType: "post" | "comment", value: number, action: string) => void
 }
@@ -99,16 +103,26 @@ export const usePostDetailStore = create<PostDetailState>((set, get) => ({
     await fetchPost(postId)
   },
 
+  removePost: async (postId) => {
+    const { data: updated } = await api.post(`/posts/${postId}/remove`)
+    set({ post: updated })
+  },
+
+  restorePost: async (postId) => {
+    const { data: updated } = await api.post(`/posts/${postId}/restore`)
+    set({ post: updated })
+  },
+
   vote: async (targetId, targetType, value) => {
     const { data } = await api.post("/votes/", {
       target_id: targetId,
       target_type: targetType,
       value,
     })
-    // Update local post score if voting on the post
+    // Update local post score + user_vote if voting on the post
     if (targetType === "post") {
       set((s) => ({
-        post: s.post ? { ...s.post, vote_score: data.vote_score } : null,
+        post: s.post ? { ...s.post, vote_score: data.vote_score, user_vote: data.vote?.value ?? null } : null,
       }))
     }
     return data

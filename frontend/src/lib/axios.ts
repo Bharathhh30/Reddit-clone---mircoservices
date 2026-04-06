@@ -37,7 +37,9 @@ api.interceptors.response.use(
   async (error) => {
     const original = error.config
 
-    if (error.response?.status === 401 && !original._retry) {
+    // Don't intercept 401s from auth endpoints — those are expected login/register errors
+    const isAuthEndpoint = original?.url?.startsWith("/auth/")
+    if (error.response?.status === 401 && !original._retry && !isAuthEndpoint) {
       const refreshToken = localStorage.getItem("refresh_token")
 
       if (!refreshToken) {

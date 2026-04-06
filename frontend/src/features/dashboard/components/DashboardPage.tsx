@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/dialog"
 import api from "@/lib/axios"
 import type { MeDashboard, AdminDashboard, ModeratorDashboard, Community, CommunityMember } from "@/types"
+import { Link } from "react-router-dom"
 import {
   BarChart3,
   Users,
@@ -52,10 +53,85 @@ function StatCard({
   )
 }
 
-function MeDashboardView() {
+type UserPost = {
+  id: string
+  title: string
+  post_type: string
+  vote_score: number
+  comment_count: number
+  community_id: string
+  created_at: string
+}
+
+type UserComment = {
+  id: string
+  content: string
+  post_id: string
+  vote_score: number
+  created_at: string
+}
+
+function ClickableStatCard({
+  label,
+  value,
+  icon: Icon,
+  color = "text-foreground",
+  onClick,
+}: {
+  label: string
+  value: number | string
+  icon: React.ElementType
+  color?: string
+  onClick: () => void
+}) {
+  return (
+    <button
+      onClick={onClick}
+      className="flex items-center gap-3 rounded-md border border-border bg-card p-4 hover:bg-secondary/50 transition-colors cursor-pointer text-left"
+    >
+      <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-secondary ${color}`}>
+        <Icon className="h-5 w-5" />
+      </div>
+      <div>
+        <p className="text-2xl font-semibold font-mono text-foreground">{value}</p>
+        <p className="text-xs text-muted-foreground">{label}</p>
+      </div>
+    </button>
+  )
+}
+
+function timeAgo(dateStr: string): string {
+  const seconds = Math.floor((Date.now() - new Date(dateStr).getTime()) / 1000)
+  if (seconds < 60) return "just now"
+  const minutes = Math.floor(seconds / 60)
+  if (minutes < 60) return `${minutes}m ago`
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return `${hours}h ago`
+  const days = Math.floor(hours / 24)
+  if (days < 30) return `${days}d ago`
+  return new Date(dateStr).toLocaleDateString("en-US", { month: "short", day: "numeric" })
+}
+
+function MeDashboardView({
+  memberships,
+  communityMap,
+}: {
+  memberships: CommunityMember[]
+  communityMap: Map<string, Community>
+}) {
+  const { user } = useAuthStore()
   const [data, setData] = useState<MeDashboard | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [communitiesOpen, setCommunitiesOpen] = useState(false)
+
+  const [postsOpen, setPostsOpen] = useState(false)
+  const [userPosts, setUserPosts] = useState<UserPost[]>([])
+  const [postsLoading, setPostsLoading] = useState(false)
+
+  const [commentsOpen, setCommentsOpen] = useState(false)
+  const [userComments, setUserComments] = useState<UserComment[]>([])
+  const [commentsLoading, setCommentsLoading] = useState(false)
 
   useEffect(() => {
     setLoading(true)
@@ -65,6 +141,28 @@ function MeDashboardView() {
       .catch((err) => setError(err.response?.data?.detail ?? "Failed to load"))
       .finally(() => setLoading(false))
   }, [])
+
+  function openPosts() {
+    if (!user) return
+    setPostsLoading(true)
+    setPostsOpen(true)
+    api
+      .get(`/posts/user/${user.id}`, { params: { limit: 50 } })
+      .then((res) => setUserPosts(res.data))
+      .catch(() => setUserPosts([]))
+      .finally(() => setPostsLoading(false))
+  }
+
+  function openComments() {
+    if (!user) return
+    setCommentsLoading(true)
+    setCommentsOpen(true)
+    api
+      .get(`/comments/user/${user.id}`, { params: { limit: 50 } })
+      .then((res) => setUserComments(res.data))
+      .catch(() => setUserComments([]))
+      .finally(() => setCommentsLoading(false))
+  }
 
   if (loading) {
     return (
@@ -79,15 +177,136 @@ function MeDashboardView() {
   if (error) return <p className="text-sm text-destructive">{error}</p>
   if (!data) return null
 
+  const joinedCommunities = memberships
+    .map((m) => ({ membership: m, community: communityMap.get(m.community_id) }))
+    .filter((item) => item.community != null)
+
   return (
     <div className="space-y-4">
       <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">My Stats</h2>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <StatCard label="Karma" value={data.karma} icon={Award} color="text-upvote" />
-        <StatCard label="Posts" value={data.total_posts} icon={FileText} color="text-indigo-500" />
-        <StatCard label="Comments" value={data.total_comments} icon={MessageSquare} color="text-blue-500" />
-        <StatCard label="Communities Joined" value={data.communities_joined} icon={Users} color="text-emerald-500" />
+        <ClickableStatCard label="Posts" value={data.total_posts} icon={FileText} color="text-indigo-500" onClick={openPosts} />
+        <ClickableStatCard label="Comments" value={data.total_comments} icon={MessageSquare} color="text-blue-500" onClick={openComments} />
+        <ClickableStatCard label="Communities Joined" value={data.communities_joined} icon={Users} color="text-emerald-500" onClick={() => setCommunitiesOpen(true)} />
       </div>
+
+      {/* ── Posts dialog ── */}
+      <Dialog open={postsOpen} onOpenChange={setPostsOpen}>
+        <DialogContent className="max-h-[70vh] overflow-y-auto sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>My Posts</DialogTitle>
+          </DialogHeader>
+          {postsLoading ? (
+            <p className="text-sm text-muted-foreground py-4 text-center">Loading…</p>
+          ) : userPosts.length === 0 ? (
+            <p className="text-sm text-muted-foreground py-4 text-center">You haven&apos;t created any posts yet.</p>
+          ) : (
+            <div className="space-y-2 mt-2">
+              {userPosts.map((post) => {
+                const community = communityMap.get(post.community_id)
+                return (
+                  <Link
+                    key={post.id}
+                    to={`/post/${post.id}`}
+                    onClick={() => setPostsOpen(false)}
+                    className="block rounded-md border border-border px-3 py-2 hover:bg-secondary/50 transition-colors"
+                  >
+                    <p className="text-sm font-medium text-foreground truncate">{post.title}</p>
+                    <div className="flex items-center gap-2 mt-1">
+                      {community && (
+                        <span className="text-[10px] text-muted-foreground">r/{community.slug}</span>
+                      )}
+                      <span className="text-[10px] text-muted-foreground">·</span>
+                      <span className="text-[10px] text-muted-foreground">{post.vote_score} pts</span>
+                      <span className="text-[10px] text-muted-foreground">·</span>
+                      <span className="text-[10px] text-muted-foreground">{post.comment_count} comments</span>
+                      <span className="text-[10px] text-muted-foreground">·</span>
+                      <span className="text-[10px] text-muted-foreground">{timeAgo(post.created_at)}</span>
+                    </div>
+                  </Link>
+                )
+              })}
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* ── Comments dialog ── */}
+      <Dialog open={commentsOpen} onOpenChange={setCommentsOpen}>
+        <DialogContent className="max-h-[70vh] overflow-y-auto sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>My Comments</DialogTitle>
+          </DialogHeader>
+          {commentsLoading ? (
+            <p className="text-sm text-muted-foreground py-4 text-center">Loading…</p>
+          ) : userComments.length === 0 ? (
+            <p className="text-sm text-muted-foreground py-4 text-center">You haven&apos;t made any comments yet.</p>
+          ) : (
+            <div className="space-y-2 mt-2">
+              {userComments.map((comment) => (
+                <Link
+                  key={comment.id}
+                  to={`/post/${comment.post_id}`}
+                  onClick={() => setCommentsOpen(false)}
+                  className="block rounded-md border border-border px-3 py-2 hover:bg-secondary/50 transition-colors"
+                >
+                  <p className="text-sm text-foreground line-clamp-2">{comment.content}</p>
+                  <div className="flex items-center gap-2 mt-1">
+                    <span className="text-[10px] text-muted-foreground">vote score {comment.vote_score}</span>
+                    <span className="text-[10px] text-muted-foreground">·</span>
+                    <span className="text-[10px] text-muted-foreground">{timeAgo(comment.created_at)}</span>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* ── Communities dialog ── */}
+      <Dialog open={communitiesOpen} onOpenChange={setCommunitiesOpen}>
+        <DialogContent className="max-h-[70vh] overflow-y-auto sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Communities Joined</DialogTitle>
+          </DialogHeader>
+          {joinedCommunities.length === 0 ? (
+            <p className="text-sm text-muted-foreground py-4 text-center">You haven&apos;t joined any communities yet.</p>
+          ) : (
+            <div className="space-y-2 mt-2">
+              {joinedCommunities.map(({ membership, community }) => (
+                <Link
+                  key={membership.id}
+                  to={`/r/${community!.slug}`}
+                  onClick={() => setCommunitiesOpen(false)}
+                  className="flex items-center justify-between rounded-md border border-border px-3 py-2 hover:bg-secondary/50 transition-colors"
+                >
+                  <div className="flex items-center gap-2">
+                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-secondary text-xs font-semibold text-foreground">
+                      {community!.slug[0]?.toUpperCase() ?? "?"}
+                    </div>
+                    <div>
+                      <p className="text-sm font-medium text-foreground">r/{community!.slug}</p>
+                      <p className="text-[10px] text-muted-foreground">{community!.member_count} members</p>
+                    </div>
+                  </div>
+                  <span
+                    className={`text-[10px] font-semibold uppercase ${
+                      membership.role === "creator"
+                        ? "text-upvote"
+                        : membership.role === "moderator"
+                          ? "text-blue-500"
+                          : "text-muted-foreground"
+                    }`}
+                  >
+                    {membership.role}
+                  </span>
+                </Link>
+              ))}
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
@@ -153,6 +372,16 @@ function CommunityStatsView({
   const [memberList, setMemberList] = useState<CommunityMember[]>([])
   const [membersLoading, setMembersLoading] = useState(false)
 
+  // Posts list state
+  const [postsOpen, setPostsOpen] = useState(false)
+  const [postList, setPostList] = useState<UserPost[]>([])
+  const [postsListLoading, setPostsListLoading] = useState(false)
+
+  // Comments list state
+  const [commentsOpen, setCommentsOpen] = useState(false)
+  const [commentList, setCommentList] = useState<UserComment[]>([])
+  const [commentsListLoading, setCommentsListLoading] = useState(false)
+
   // Ban/remove dialogs
   const [banTarget, setBanTarget] = useState<{ userId: string; username: string } | null>(null)
   const [banReason, setBanReason] = useState("")
@@ -204,6 +433,50 @@ function CommunityStatsView({
     setMembersOpen(true)
   }
 
+  function openPosts() {
+    if (!selectedId) return
+    setPostsListLoading(true)
+    setPostsOpen(true)
+    api
+      .get(`/posts/community/${selectedId}`, { params: { limit: 50, sort: "new" } })
+      .then((res) => setPostList(res.data))
+      .catch(() => setPostList([]))
+      .finally(() => setPostsListLoading(false))
+  }
+
+  function openComments() {
+    if (!selectedId) return
+    setCommentsListLoading(true)
+    setCommentsOpen(true)
+    // Fetch comments from all recent posts in this community
+    api
+      .get(`/posts/community/${selectedId}`, { params: { limit: 20, sort: "new" } })
+      .then(async (res) => {
+        const posts: UserPost[] = res.data
+        const allComments: UserComment[] = []
+        await Promise.all(
+          posts.map((p) =>
+            api.get(`/comments/post/${p.id}`).then((r) => {
+              // Flatten the comment tree
+              function flatten(nodes: UserComment[]) {
+                for (const n of nodes) {
+                  allComments.push(n)
+                  if ((n as unknown as { replies: UserComment[] }).replies) {
+                    flatten((n as unknown as { replies: UserComment[] }).replies)
+                  }
+                }
+              }
+              flatten(r.data)
+            }).catch(() => {})
+          )
+        )
+        allComments.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
+        setCommentList(allComments.slice(0, 50))
+      })
+      .catch(() => setCommentList([]))
+      .finally(() => setCommentsListLoading(false))
+  }
+
   async function refreshAfterAction() {
     await fetchMembers()
     if (selectedId) {
@@ -232,6 +505,13 @@ function CommunityStatsView({
     setRemoveTarget(null)
     setRemoveReason("")
     await refreshAfterAction()
+  }
+
+  async function handleUnban(userId: string) {
+    try {
+      await api.delete(`/communities/${selectedId}/members/${userId}/ban`)
+      await refreshAfterAction()
+    } catch { /* ignore */ }
   }
 
   if (communities.length === 0) {
@@ -300,11 +580,11 @@ function CommunityStatsView({
               </div>
               <div>
                 <p className="text-2xl font-semibold font-mono text-foreground">{realMemberCount ?? data.member_count}</p>
-                <p className="text-xs text-muted-foreground">Members <span className="text-[10px]">(click to view)</span></p>
+                <p className="text-xs text-muted-foreground">Members</p>
               </div>
             </button>
-            <StatCard label="Posts" value={data.post_count} icon={FileText} color="text-upvote" />
-            <StatCard label="Comments" value={data.comment_count} icon={MessageSquare} color="text-blue-500" />
+            <ClickableStatCard label="Posts" value={data.post_count} icon={FileText} color="text-upvote" onClick={openPosts} />
+            <ClickableStatCard label="Comments" value={data.comment_count} icon={MessageSquare} color="text-blue-500" onClick={openComments} />
           </div>
 
           {data.recent_posts.length > 0 && (
@@ -343,19 +623,29 @@ function CommunityStatsView({
                     className="flex items-center justify-between rounded-md border border-destructive/20 bg-destructive/5 px-3 py-2"
                   >
                     <div>
-                      <p className="text-sm text-foreground font-mono">{b.user_id.slice(0, 8)}…</p>
+                      <p className="text-sm text-foreground">u/{b.username ?? b.user_id.slice(0, 8) + "…"}</p>
                       {b.reason && (
                         <p className="text-[10px] text-muted-foreground truncate max-w-[200px]">{b.reason}</p>
                       )}
                     </div>
-                    <p className="text-[10px] text-muted-foreground">
-                      until{" "}
-                      {new Date(b.banned_until + "Z").toLocaleDateString("en-US", {
-                        month: "short",
-                        day: "numeric",
-                        year: "numeric",
-                      })}
-                    </p>
+                    <div className="flex items-center gap-2">
+                      <p className="text-[10px] text-muted-foreground">
+                        until{" "}
+                        {new Date(b.banned_until + "Z").toLocaleDateString("en-US", {
+                          month: "short",
+                          day: "numeric",
+                          year: "numeric",
+                        })}
+                      </p>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-6 px-2 text-[10px]"
+                        onClick={() => handleUnban(b.user_id)}
+                      >
+                        Unban
+                      </Button>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -389,7 +679,7 @@ function CommunityStatsView({
                         className="h-7 w-7 rounded-full object-cover"
                       />
                     ) : (
-                      <div className="flex h-7 w-7 items-center justify-center rounded-full bg-secondary text-xs font-semibold text-foreground">
+                      <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-secondary text-xs font-semibold text-foreground">
                         {m.username?.[0]?.toUpperCase() ?? "?"}
                       </div>
                     )}
@@ -512,6 +802,72 @@ function CommunityStatsView({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* ── Posts dialog ── */}
+      <Dialog open={postsOpen} onOpenChange={setPostsOpen}>
+        <DialogContent className="max-h-[70vh] overflow-y-auto sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Posts — r/{selected?.slug}</DialogTitle>
+          </DialogHeader>
+          {postsListLoading ? (
+            <p className="text-sm text-muted-foreground py-4 text-center">Loading…</p>
+          ) : postList.length === 0 ? (
+            <p className="text-sm text-muted-foreground py-4 text-center">No posts yet.</p>
+          ) : (
+            <div className="space-y-2 mt-2">
+              {postList.map((post) => (
+                <Link
+                  key={post.id}
+                  to={`/post/${post.id}`}
+                  onClick={() => setPostsOpen(false)}
+                  className="block rounded-md border border-border px-3 py-2 hover:bg-secondary/50 transition-colors"
+                >
+                  <p className="text-sm font-medium text-foreground truncate">{post.title}</p>
+                  <div className="flex items-center gap-2 mt-1">
+                    <span className="text-[10px] text-muted-foreground">{post.vote_score} pts</span>
+                    <span className="text-[10px] text-muted-foreground">·</span>
+                    <span className="text-[10px] text-muted-foreground">{post.comment_count} comments</span>
+                    <span className="text-[10px] text-muted-foreground">·</span>
+                    <span className="text-[10px] text-muted-foreground">{timeAgo(post.created_at)}</span>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* ── Comments dialog ── */}
+      <Dialog open={commentsOpen} onOpenChange={setCommentsOpen}>
+        <DialogContent className="max-h-[70vh] overflow-y-auto sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Comments — r/{selected?.slug}</DialogTitle>
+          </DialogHeader>
+          {commentsListLoading ? (
+            <p className="text-sm text-muted-foreground py-4 text-center">Loading…</p>
+          ) : commentList.length === 0 ? (
+            <p className="text-sm text-muted-foreground py-4 text-center">No comments yet.</p>
+          ) : (
+            <div className="space-y-2 mt-2">
+              {commentList.map((comment) => (
+                <Link
+                  key={comment.id}
+                  to={`/post/${comment.post_id}`}
+                  onClick={() => setCommentsOpen(false)}
+                  className="block rounded-md border border-border px-3 py-2 hover:bg-secondary/50 transition-colors"
+                >
+                  <p className="text-sm text-foreground line-clamp-2">{comment.content}</p>
+                  <div className="flex items-center gap-2 mt-1">
+                    <span className="text-[10px] text-muted-foreground">{comment.vote_score} pts</span>
+                    <span className="text-[10px] text-muted-foreground">·</span>
+                    <span className="text-[10px] text-muted-foreground">{timeAgo(comment.created_at)}</span>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
@@ -592,7 +948,7 @@ export function DashboardPage() {
         ))}
       </div>
 
-      {activeTab === "me" && <MeDashboardView />}
+      {activeTab === "me" && <MeDashboardView memberships={memberships} communityMap={communityMap} />}
       {activeTab === "admin" && isAdmin && <AdminDashboardView />}
       {activeTab === "creator" && (
         <CommunityStatsView communities={creatorCommunities} roleLabel="Creator" />
