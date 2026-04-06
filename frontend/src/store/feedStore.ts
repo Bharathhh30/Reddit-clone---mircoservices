@@ -13,11 +13,14 @@ type FeedState = {
   hasMore: boolean
   sort: FeedSort
   offset: number
+  newPostsAvailable: boolean
   setSort: (sort: FeedSort) => void
   fetchFeed: () => Promise<void>
   loadMore: () => Promise<void>
-  fetchCommunityPosts: (communityId: string) => Promise<void>
+  fetchCommunityPosts: (communityId: string, sort?: FeedSort) => Promise<void>
+  removePost: (postId: string) => void
   updateAuthorAvatar: (authorId: string, avatarUrl: string | null) => void
+  setNewPostsAvailable: (v: boolean) => void
 }
 
 export const useFeedStore = create<FeedState>((set, get) => ({
@@ -27,9 +30,10 @@ export const useFeedStore = create<FeedState>((set, get) => ({
   hasMore: true,
   sort: "hot",
   offset: 0,
+  newPostsAvailable: false,
 
   setSort: (sort) => {
-    set({ sort, posts: [], offset: 0, hasMore: true })
+    set({ sort, posts: [], offset: 0, hasMore: true, newPostsAvailable: false })
     get().fetchFeed()
   },
 
@@ -64,14 +68,21 @@ export const useFeedStore = create<FeedState>((set, get) => ({
     }
   },
 
-  fetchCommunityPosts: async (communityId) => {
+  fetchCommunityPosts: async (communityId, sort) => {
+    const s = sort ?? get().sort
     set({ isLoading: true })
     try {
-      const { data } = await api.get(`/posts/community/${communityId}`)
+      const { data } = await api.get(`/posts/community/${communityId}`, {
+        params: { sort: s },
+      })
       set({ posts: data })
     } finally {
       set({ isLoading: false })
     }
+  },
+
+  removePost: (postId) => {
+    set((s) => ({ posts: s.posts.filter((p) => p.id !== postId) }))
   },
 
   updateAuthorAvatar: (authorId, avatarUrl) => {
@@ -81,4 +92,6 @@ export const useFeedStore = create<FeedState>((set, get) => ({
       ),
     }))
   },
+
+  setNewPostsAvailable: (v) => set({ newPostsAvailable: v }),
 }))

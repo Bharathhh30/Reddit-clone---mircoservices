@@ -20,6 +20,7 @@ type CommunityState = {
   joinCommunity: (communityId: string) => Promise<void>
   leaveCommunity: (communityId: string) => Promise<void>
   fetchMembers: (communityId: string) => Promise<void>
+  updateCommunity: (communityId: string, data: { description?: string; rules?: string; community_type?: string }) => Promise<void>
 }
 
 export const useCommunityStore = create<CommunityState>((set) => ({
@@ -106,5 +107,10 @@ export const useCommunityStore = create<CommunityState>((set) => ({
     } catch {
       set({ members: [] })
     }
+  },
+
+  updateCommunity: async (communityId, data) => {
+    const { data: updated } = await api.put(`/communities/${communityId}`, data)
+    set({ current: updated })
   },
 }))

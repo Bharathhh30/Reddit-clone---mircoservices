@@ -1,9 +1,25 @@
 import { useState } from "react"
-import { Link } from "react-router-dom"
-import { ArrowBigUp, ArrowBigDown, MessageSquare } from "lucide-react"
+import { Link, useNavigate } from "react-router-dom"
+import { ArrowBigUp, ArrowBigDown, MessageSquare, MoreHorizontal, Pencil, Trash2 } from "lucide-react"
 import type { Post } from "@/types"
 import { useAuthStore } from "@/store/authStore"
+import { useFeedStore } from "@/store/feedStore"
 import api from "@/lib/axios"
+import { Button } from "@/components/ui/button"
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+} from "@/components/ui/dropdown-menu"
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "@/components/ui/dialog"
 
 function timeAgo(dateStr: string): string {
   const seconds = Math.floor((Date.now() - new Date(dateStr).getTime()) / 1000)
@@ -43,8 +59,12 @@ type PostCardProps = {
 }
 
 export function PostCard({ post, communityName }: PostCardProps) {
+  const navigate = useNavigate()
   const { isAuthenticated, user: currentUser } = useAuthStore()
+  const removePost = useFeedStore((s) => s.removePost)
   const [score, setScore] = useState(post.vote_score)
+  const [showDeleteDialog, setShowDeleteDialog] = useState(false)
+  const [isDeleting, setIsDeleting] = useState(false)
 
   // Use live avatar from authStore if this post belongs to the current user
   const isOwnPost = currentUser && post.author_id === currentUser.id
@@ -62,6 +82,26 @@ export function PostCard({ post, communityName }: PostCardProps) {
     } catch { /* ignore */ }
   }
 
+  async function handleDelete() {
+    setIsDeleting(true)
+    try {
+      await api.delete(`/posts/${post.id}`)
+      removePost(post.id)
+      setShowDeleteDialog(false)
+    } catch { /* ignore */ }
+    finally { setIsDeleting(false) }
+  }
+
+  if (post.is_removed) {
+    return (
+      <article className="border border-border rounded-md bg-card p-4">
+        <p className="text-sm text-muted-foreground italic">
+          [Post deleted by u/{post.author_username ?? "unknown"}]
+        </p>
+      </article>
+    )
+  }
+
   return (
     <article className="group border border-border rounded-md bg-card hover:border-muted-foreground/30 transition-colors">
       <div className="flex">
@@ -76,30 +116,52 @@ export function PostCard({ post, communityName }: PostCardProps) {
         <div className="flex-1 py-2 pr-3">
           {/* Meta line */}
           <div className="flex items-center gap-1 text-xs text-muted-foreground">
-            {communityName && (
-              <>
-                <Link
-                  to={`/r/${communityName}`}
-                  className="font-semibold text-foreground hover:underline"
+            <div className="flex flex-1 items-center gap-1">
+              {communityName && (
+                <>
+                  <Link
+                    to={`/r/${communityName}`}
+                    className="font-semibold text-foreground hover:underline"
+                  >
+                    r/{communityName}
+                  </Link>
+                  <span>·</span>
+                </>
+              )}
+              {post.author_username && (
+                <>
+                  <span>Posted by</span>
+                  <Link
+                    to={`/u/${post.author_username}`}
+                    className="hover:underline"
+                  >
+                    u/{post.author_username}
+                  </Link>
+                  <span>·</span>
+                </>
+              )}
+              <span>{timeAgo(post.created_at)}</span>
+            </div>
+
+            {isOwnPost && (
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  className="flex h-6 w-6 items-center justify-center rounded opacity-0 group-hover:opacity-100 hover:bg-secondary transition-all"
                 >
-                  r/{communityName}
-                </Link>
-                <span>·</span>
-              </>
+                  <MoreHorizontal className="h-4 w-4" />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onClick={() => navigate(`/post/${post.id}`)}>
+                    <Pencil className="h-4 w-4" />
+                    Edit
+                  </DropdownMenuItem>
+                  <DropdownMenuItem variant="destructive" onClick={() => setShowDeleteDialog(true)}>
+                    <Trash2 className="h-4 w-4" />
+                    Delete
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             )}
-            {post.author_username && (
-              <>
-                <span>Posted by</span>
-                <Link
-                  to={`/u/${post.author_username}`}
-                  className="hover:underline"
-                >
-                  u/{post.author_username}
-                </Link>
-                <span>·</span>
-              </>
-            )}
-            <span>{timeAgo(post.created_at)}</span>
           </div>
 
           {/* Title */}
@@ -110,7 +172,7 @@ export function PostCard({ post, communityName }: PostCardProps) {
           </Link>
 
           {/* Body preview */}
-          {post.body && post.post_type === "text" && (
+          {post.body && (
             <p className="mt-1 text-sm text-muted-foreground line-clamp-3 leading-relaxed">
               {post.body}
             </p>
@@ -171,6 +233,26 @@ export function PostCard({ post, communityName }: PostCardProps) {
           </div>
         </div>
       </div>
+
+      {/* Delete confirmation dialog */}
+      <Dialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Delete post</DialogTitle>
+            <DialogDescription>
+              Are you sure you want to delete this post? This action cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowDeleteDialog(false)}>
+              Cancel
+            </Button>
+            <Button variant="destructive" onClick={handleDelete} disabled={isDeleting}>
+              {isDeleting ? "Deleting..." : "Delete"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </article>
   )
 }

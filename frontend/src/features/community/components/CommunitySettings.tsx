@@ -1,6 +1,15 @@
 import { useEffect, useState } from "react"
-import { Check, X, Shield, ShieldOff, UserMinus, Ban } from "lucide-react"
+import { Check, X, Shield, ShieldOff, UserMinus, Ban, Settings } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { Textarea } from "@/components/ui/textarea"
+import { Label } from "@/components/ui/label"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import {
   Dialog,
   DialogContent,
@@ -29,18 +38,32 @@ type Props = {
   communitySlug: string
   userRole: "creator" | "moderator"
   isPrivate: boolean
+  description: string | null
+  rules: string | null
+  communityType: "public" | "private"
 }
 
-export function CommunitySettings({ communityId, communitySlug, userRole, isPrivate }: Props) {
+export function CommunitySettings({ communityId, communitySlug, userRole, isPrivate, description, rules, communityType }: Props) {
   const [pendingRequests, setPendingRequests] = useState<CommunityMember[]>([])
   const [bannedUsers, setBannedUsers] = useState<BannedUser[]>([])
   const { members, fetchMembers } = useCommunityStore()
   const fetchBySlug = useCommunityStore((s) => s.fetchBySlug)
-  const [activeTab, setActiveTab] = useState<"pending" | "members" | "banned">(isPrivate ? "pending" : "members")
+  const updateCommunity = useCommunityStore((s) => s.updateCommunity)
+  const [activeTab, setActiveTab] = useState<"settings" | "pending" | "members" | "banned">(
+    userRole === "creator" ? "settings" : isPrivate ? "pending" : "members"
+  )
   const [banTarget, setBanTarget] = useState<{ userId: string; username: string } | null>(null)
   const [banReason, setBanReason] = useState("")
   const [removeTarget, setRemoveTarget] = useState<{ userId: string; username: string } | null>(null)
   const [removeReason, setRemoveReason] = useState("")
+
+  // Settings form state
+  const [editDescription, setEditDescription] = useState(description ?? "")
+  const [editRules, setEditRules] = useState(rules ?? "")
+  const [editType, setEditType] = useState<string>(communityType)
+  const [isSavingSettings, setIsSavingSettings] = useState(false)
+  const [settingsError, setSettingsError] = useState("")
+  const [settingsSaved, setSettingsSaved] = useState(false)
 
   useEffect(() => {
     fetchMembers(communityId)
@@ -109,16 +132,34 @@ export function CommunitySettings({ communityId, communitySlug, userRole, isPriv
     fetchBySlug(communitySlug)
   }
 
-  const tabs = isPrivate
-    ? [
-        { key: "pending" as const, label: `Pending (${pendingRequests.length})` },
-        { key: "members" as const, label: "Members" },
-        { key: "banned" as const, label: `Banned (${bannedUsers.length})` },
-      ]
-    : [
-        { key: "members" as const, label: "Members" },
-        { key: "banned" as const, label: `Banned (${bannedUsers.length})` },
-      ]
+  async function handleSaveSettings() {
+    setIsSavingSettings(true)
+    setSettingsError("")
+    setSettingsSaved(false)
+    try {
+      await updateCommunity(communityId, {
+        description: editDescription || undefined,
+        rules: editRules || undefined,
+        community_type: editType,
+      })
+      setSettingsSaved(true)
+      setTimeout(() => setSettingsSaved(false), 2000)
+    } catch (err: unknown) {
+      const msg =
+        (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail ??
+        "Failed to update community"
+      setSettingsError(msg)
+    } finally {
+      setIsSavingSettings(false)
+    }
+  }
+
+  const tabs = [
+    ...(userRole === "creator" ? [{ key: "settings" as const, label: "Settings" }] : []),
+    ...(isPrivate ? [{ key: "pending" as const, label: `Pending (${pendingRequests.length})` }] : []),
+    { key: "members" as const, label: "Members" },
+    { key: "banned" as const, label: `Banned (${bannedUsers.length})` },
+  ]
 
   return (
     <div className="rounded-md border border-border bg-card p-4">
@@ -140,6 +181,68 @@ export function CommunitySettings({ communityId, communitySlug, userRole, isPriv
           </button>
         ))}
       </div>
+
+      {/* Settings form — creator only */}
+      {activeTab === "settings" && userRole === "creator" && (
+        <div className="space-y-4">
+          <div>
+            <Label htmlFor="edit-description">Description</Label>
+            <Textarea
+              id="edit-description"
+              value={editDescription}
+              onChange={(e) => setEditDescription(e.target.value)}
+              placeholder="Tell people what this community is about..."
+              rows={3}
+              className="mt-1 text-sm"
+            />
+          </div>
+
+          <div>
+            <Label htmlFor="edit-rules">Rules</Label>
+            <Textarea
+              id="edit-rules"
+              value={editRules}
+              onChange={(e) => setEditRules(e.target.value)}
+              placeholder="Community rules (one per line)..."
+              rows={4}
+              className="mt-1 text-sm"
+            />
+          </div>
+
+          <div>
+            <Label>Community Type</Label>
+            <Select value={editType} onValueChange={setEditType}>
+              <SelectTrigger className="mt-1 w-48">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="public">Public</SelectItem>
+                <SelectItem value="private">Private</SelectItem>
+              </SelectContent>
+            </Select>
+            <p className="mt-1 text-[10px] text-muted-foreground">
+              {editType === "public" && "Anyone can view and post"}
+              {editType === "private" && "Only approved members can view and post"}
+            </p>
+          </div>
+
+          {settingsError && (
+            <p className="text-sm text-destructive">{settingsError}</p>
+          )}
+
+          <div className="flex items-center gap-2">
+            <Button size="sm" onClick={() => void handleSaveSettings()} disabled={isSavingSettings}>
+              <Settings className="h-3.5 w-3.5 mr-1" />
+              {isSavingSettings ? "Saving..." : "Save Changes"}
+            </Button>
+            {settingsSaved && (
+              <span className="text-xs text-green-500 flex items-center gap-1">
+                <Check className="h-3 w-3" /> Saved
+              </span>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Pending requests */}
       {activeTab === "pending" && (

@@ -114,17 +114,18 @@ async def ws_proxy(client_ws: WebSocket, path: str):
             target_url = f"{target_url}?{qs}"
 
     await client_ws.accept()
-    logger.info("WS proxy: %s -> %s", full_path, target_url)
 
     try:
-        async with websockets.connect(target_url) as upstream_ws:
+        async with websockets.connect(target_url, ping_interval=None) as upstream_ws:
+            done = asyncio.Event()
+
             async def client_to_upstream():
                 try:
                     while True:
                         data = await client_ws.receive_text()
                         await upstream_ws.send(data)
-                except WebSocketDisconnect:
-                    await upstream_ws.close()
+                except (WebSocketDisconnect, Exception):
+                    done.set()
 
             async def upstream_to_client():
                 try:
@@ -132,10 +133,23 @@ async def ws_proxy(client_ws: WebSocket, path: str):
                         await client_ws.send_text(
                             msg if isinstance(msg, str) else msg.decode()
                         )
-                except websockets.exceptions.ConnectionClosed:
+                except (websockets.exceptions.ConnectionClosed, Exception):
                     pass
+                finally:
+                    done.set()
 
-            await asyncio.gather(client_to_upstream(), upstream_to_client())
+            task_c2u = asyncio.create_task(client_to_upstream())
+            task_u2c = asyncio.create_task(upstream_to_client())
+
+            await done.wait()
+
+            task_c2u.cancel()
+            task_u2c.cancel()
+
+            try:
+                await upstream_ws.close()
+            except Exception:
+                pass
     except Exception as e:
         logger.error("WS proxy error: %s", e)
     finally:

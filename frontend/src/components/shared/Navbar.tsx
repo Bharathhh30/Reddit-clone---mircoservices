@@ -1,7 +1,8 @@
 import { Link, useNavigate } from "react-router-dom"
-import { LogOut, User, Bell, Plus, Search, BarChart3, Settings } from "lucide-react"
+import { LogOut, User, Bell, Plus, Search, BarChart3, Settings, X, MessageSquare } from "lucide-react"
 import { useAuthStore } from "@/store/authStore"
 import { useNotificationStore } from "@/store/notificationStore"
+import { useUIStore } from "@/store/uiStore"
 import { ThemeToggle } from "@/components/shared/ThemeToggle"
 import { Button } from "@/components/ui/button"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
@@ -13,13 +14,43 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
-import { useState } from "react"
+import { useState, useCallback } from "react"
+import { useWebSocket } from "@/hooks/useWebSocket"
 
 export function Navbar() {
   const { user, isAuthenticated, logout } = useAuthStore()
   const unreadCount = useNotificationStore((s) => s.unreadCount)
+  const { toastMessage, toastPostId, clearToast } = useUIStore()
   const navigate = useNavigate()
   const [searchQuery, setSearchQuery] = useState("")
+
+  // WebSocket: live notification count bump + toast
+  const token = typeof window !== "undefined" ? localStorage.getItem("access_token") : null
+  const handleNotifWs = useCallback(
+    (msg: { type: string; notification_type?: string; author_username?: string; post_id?: string }) => {
+      if (msg.type === "notification") {
+        useNotificationStore.setState((s) => ({ unreadCount: s.unreadCount + 1 }))
+
+        const viewingPostId = useUIStore.getState().viewingPostId
+        if (msg.post_id && msg.post_id === viewingPostId) {
+          return // user is already watching this post live
+        }
+
+        const author = msg.author_username ?? "Someone"
+        if (msg.notification_type === "COMMENT_ON_POST") {
+          useUIStore.getState().showToast(`u/${author} commented on your post`, msg.post_id)
+        } else if (msg.notification_type === "REPLY_TO_COMMENT") {
+          useUIStore.getState().showToast(`u/${author} replied to your comment`, msg.post_id)
+        }
+      }
+    },
+    [],
+  )
+  useWebSocket({
+    path: `/ws/notifications?token=${token ?? ""}`,
+    onMessage: handleNotifWs,
+    enabled: isAuthenticated && !!token,
+  })
 
   function handleSearch(e: React.FormEvent) {
     e.preventDefault()
@@ -34,6 +65,7 @@ export function Navbar() {
   }
 
   return (
+    <>
     <header className="sticky top-0 z-50 border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
       <div className="mx-auto flex h-12 max-w-5xl items-center gap-4 px-4">
         {/* Logo */}
@@ -135,5 +167,33 @@ export function Navbar() {
         </div>
       </div>
     </header>
+
+      {/* Toast notification */}
+      {toastMessage && (
+        <div className="fixed bottom-4 right-4 z-[100] animate-in slide-in-from-bottom-4 fade-in duration-300">
+          <div
+            className="flex items-center gap-3 rounded-lg border border-border bg-card px-4 py-3 shadow-lg cursor-pointer"
+            onClick={() => {
+              if (toastPostId) {
+                navigate(`/post/${toastPostId}`)
+              }
+              clearToast()
+            }}
+          >
+            <MessageSquare className="h-4 w-4 shrink-0 text-upvote" />
+            <span className="text-sm text-foreground">{toastMessage}</span>
+            <button
+              className="ml-2 shrink-0 text-muted-foreground hover:text-foreground"
+              onClick={(e) => {
+                e.stopPropagation()
+                clearToast()
+              }}
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
+    </>
   )
 }

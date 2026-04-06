@@ -1,11 +1,24 @@
-import { useEffect, useMemo } from "react"
-import { useParams, Link } from "react-router-dom"
-import { ArrowBigUp, ArrowBigDown, MessageSquare, ArrowLeft } from "lucide-react"
+import { useEffect, useMemo, useState, useCallback } from "react"
+import { useParams, Link, useNavigate } from "react-router-dom"
+import { ArrowBigUp, ArrowBigDown, MessageSquare, ArrowLeft, Pencil, Trash2, X, Check } from "lucide-react"
 import { usePostDetailStore } from "@/store/postDetailStore"
 import { useAuthStore } from "@/store/authStore"
 import { useCommunityStore } from "@/store/communityStore"
+import { useUIStore } from "@/store/uiStore"
 import { CommentSection } from "@/features/comment/components/CommentSection"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Textarea } from "@/components/ui/textarea"
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "@/components/ui/dialog"
+import { useWebSocket } from "@/hooks/useWebSocket"
 
 function timeAgo(dateStr: string): string {
   const seconds = Math.floor((Date.now() - new Date(dateStr).getTime()) / 1000)
@@ -21,9 +34,19 @@ function timeAgo(dateStr: string): string {
 
 export function PostDetailPage() {
   const { id } = useParams<{ id: string }>()
-  const { post, isLoading, fetchPost, fetchComments, vote } = usePostDetailStore()
-  const { isAuthenticated } = useAuthStore()
+  const navigate = useNavigate()
+  const { post, isLoading, fetchPost, fetchComments, vote, updatePost, deletePost, updateVoteScoreWs } = usePostDetailStore()
+  const { isAuthenticated, user: currentUser } = useAuthStore()
   const communities = useCommunityStore((s) => s.communities)
+
+  const [isEditing, setIsEditing] = useState(false)
+  const [editTitle, setEditTitle] = useState("")
+  const [editBody, setEditBody] = useState("")
+  const [isSaving, setIsSaving] = useState(false)
+  const [showDeleteDialog, setShowDeleteDialog] = useState(false)
+  const [isDeleting, setIsDeleting] = useState(false)
+
+  const isOwnPost = currentUser && post && post.author_id === currentUser.id
 
   const communitySlug = useMemo(() => {
     if (!post) return undefined
@@ -37,11 +60,82 @@ export function PostDetailPage() {
     }
   }, [id, fetchPost, fetchComments])
 
+  // Track which post the user is viewing (for toast suppression)
+  const setViewingPostId = useUIStore((s) => s.setViewingPostId)
+  useEffect(() => {
+    if (id) setViewingPostId(id)
+    return () => setViewingPostId(null)
+  }, [id, setViewingPostId])
+
+  // Polling fallback: refetch comments every 10s for reliability
+  useEffect(() => {
+    if (!id) return
+    const interval = setInterval(() => {
+      fetchComments(id)
+    }, 10_000)
+    return () => clearInterval(interval)
+  }, [id, fetchComments])
+
+  // WebSocket: live comments + vote updates (instant when WS works)
+  const handleWsMessage = useCallback(
+    (msg: { type: string; [key: string]: unknown }) => {
+      if (msg.type === "new_comment" && id) {
+        fetchComments(id)
+        // bump comment_count locally
+        usePostDetailStore.setState((s) =>
+          s.post ? { post: { ...s.post, comment_count: s.post.comment_count + 1 } } : s,
+        )
+      } else if (msg.type === "vote_update") {
+        updateVoteScoreWs(
+          msg.target_id as string,
+          msg.target_type as "post" | "comment",
+          msg.value as number,
+          msg.action as string,
+        )
+      }
+    },
+    [id, fetchComments, updateVoteScoreWs],
+  )
+  useWebSocket({ path: id ? `/ws/post/${id}` : "", onMessage: handleWsMessage, enabled: !!id })
+
   async function handleVote(value: 1 | -1) {
     if (!isAuthenticated || !post) return
     try {
       await vote(post.id, "post", value)
     } catch { /* ignore */ }
+  }
+
+  function startEditing() {
+    if (!post) return
+    setEditTitle(post.title)
+    setEditBody(post.body ?? "")
+    setIsEditing(true)
+  }
+
+  function cancelEditing() {
+    setIsEditing(false)
+    setEditTitle("")
+    setEditBody("")
+  }
+
+  async function handleSaveEdit() {
+    if (!post || !editTitle.trim()) return
+    setIsSaving(true)
+    try {
+      await updatePost(post.id, { title: editTitle.trim(), body: editBody.trim() || undefined })
+      setIsEditing(false)
+    } catch { /* ignore */ }
+    finally { setIsSaving(false) }
+  }
+
+  async function handleDelete() {
+    if (!post) return
+    setIsDeleting(true)
+    try {
+      await deletePost(post.id)
+      setShowDeleteDialog(false)
+    } catch { /* ignore */ }
+    finally { setIsDeleting(false) }
   }
 
   if (isLoading) {
@@ -70,6 +164,13 @@ export function PostDetailPage() {
       </Link>
 
       {/* Post */}
+      {post.is_removed ? (
+        <article className="rounded-md border border-border bg-card p-6">
+          <p className="text-sm text-muted-foreground italic">
+            [Post deleted by u/{post.author_username ?? "unknown"}]
+          </p>
+        </article>
+      ) : (
       <article className="rounded-md border border-border bg-card">
         <div className="flex">
           {/* Vote column */}
@@ -124,15 +225,36 @@ export function PostDetailPage() {
             </div>
 
             {/* Title */}
-            <h1 className="mt-2 text-lg font-bold text-foreground leading-snug">
-              {post.title}
-            </h1>
+            {isEditing ? (
+              <Input
+                value={editTitle}
+                onChange={(e) => setEditTitle(e.target.value)}
+                className="mt-2 text-lg font-bold"
+                placeholder="Post title"
+              />
+            ) : (
+              <h1 className="mt-2 text-lg font-bold text-foreground leading-snug">
+                {post.title}
+              </h1>
+            )}
 
             {/* Body */}
-            {post.body && post.post_type === "text" && (
-              <p className="mt-3 text-sm text-foreground leading-relaxed whitespace-pre-line">
-                {post.body}
-              </p>
+            {isEditing ? (
+              <Textarea
+                value={editBody}
+                onChange={(e) => setEditBody(e.target.value)}
+                className="mt-3 text-sm"
+                rows={6}
+                placeholder="Post body (optional)"
+              />
+            ) : (
+              <>
+                {post.body && (
+                  <p className="mt-3 text-sm text-foreground leading-relaxed whitespace-pre-line">
+                    {post.body}
+                  </p>
+                )}
+              </>
             )}
 
             {/* Link */}
@@ -165,15 +287,68 @@ export function PostDetailPage() {
                 <MessageSquare className="h-3.5 w-3.5" />
                 <span>{post.comment_count} comments</span>
               </div>
+
+              {isOwnPost && !isEditing && (
+                <>
+                  <button
+                    onClick={startEditing}
+                    className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                    Edit
+                  </button>
+                  <button
+                    onClick={() => setShowDeleteDialog(true)}
+                    className="flex items-center gap-1 text-xs text-destructive hover:text-destructive/80 transition-colors"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Delete
+                  </button>
+                </>
+              )}
+
+              {isEditing && (
+                <>
+                  <Button size="sm" onClick={handleSaveEdit} disabled={isSaving || !editTitle.trim()}>
+                    <Check className="h-3.5 w-3.5 mr-1" />
+                    {isSaving ? "Saving..." : "Save"}
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={cancelEditing}>
+                    <X className="h-3.5 w-3.5 mr-1" />
+                    Cancel
+                  </Button>
+                </>
+              )}
             </div>
           </div>
         </div>
       </article>
+      )}
 
       {/* Comments */}
       <div className="mt-4 rounded-md border border-border bg-card p-4">
         <CommentSection postId={post.id} />
       </div>
+
+      {/* Delete confirmation dialog */}
+      <Dialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Delete post</DialogTitle>
+            <DialogDescription>
+              Are you sure you want to delete this post? This action cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowDeleteDialog(false)}>
+              Cancel
+            </Button>
+            <Button variant="destructive" onClick={handleDelete} disabled={isDeleting}>
+              {isDeleting ? "Deleting..." : "Delete"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

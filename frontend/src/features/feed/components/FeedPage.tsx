@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useRef } from "react"
+import { useEffect, useMemo, useRef, useCallback } from "react"
 import { useFeedStore, type FeedSort } from "@/store/feedStore"
 import { useCommunityStore } from "@/store/communityStore"
 import { useAuthStore } from "@/store/authStore"
 import { PostCard } from "./PostCard"
 import { Skeleton } from "@/components/ui/skeleton"
-import { Flame, Clock, TrendingUp, Loader2 } from "lucide-react"
+import { Flame, Clock, TrendingUp, Loader2, RefreshCw } from "lucide-react"
+import { useWebSocket } from "@/hooks/useWebSocket"
 
 const SORT_OPTIONS: { value: FeedSort; label: string; icon: React.ReactNode }[] = [
   { value: "hot", label: "Hot", icon: <Flame className="h-4 w-4" /> },
@@ -13,7 +14,7 @@ const SORT_OPTIONS: { value: FeedSort; label: string; icon: React.ReactNode }[] 
 ]
 
 export function FeedPage() {
-  const { posts, isLoading, isLoadingMore, hasMore, sort, setSort, fetchFeed, loadMore } =
+  const { posts, isLoading, isLoadingMore, hasMore, sort, newPostsAvailable, setSort, fetchFeed, loadMore, setNewPostsAvailable } =
     useFeedStore()
   const communities = useCommunityStore((s) => s.communities)
   const user = useAuthStore((s) => s.user)
@@ -27,6 +28,22 @@ export function FeedPage() {
   useEffect(() => {
     fetchFeed()
   }, [fetchFeed])
+
+  // WebSocket: new_post → show banner
+  const handleWsMessage = useCallback(
+    (msg: { type: string }) => {
+      if (msg.type === "new_post") {
+        setNewPostsAvailable(true)
+      }
+    },
+    [setNewPostsAvailable],
+  )
+  useWebSocket({ path: "/ws/feed", onMessage: handleWsMessage })
+
+  function handleRefresh() {
+    setNewPostsAvailable(false)
+    fetchFeed()
+  }
 
   // Infinite scroll via IntersectionObserver
   const sentinelRef = useRef<HTMLDivElement>(null)
@@ -72,6 +89,17 @@ export function FeedPage() {
           </button>
         ))}
       </div>
+
+      {/* New posts banner */}
+      {newPostsAvailable && (
+        <button
+          onClick={handleRefresh}
+          className="flex w-full items-center justify-center gap-2 rounded-md border border-primary/30 bg-primary/5 px-3 py-2 text-sm font-medium text-primary hover:bg-primary/10 transition-colors"
+        >
+          <RefreshCw className="h-3.5 w-3.5" />
+          New posts available — click to refresh
+        </button>
+      )}
 
       {isLoading ? (
         <div className="space-y-3">

@@ -73,18 +73,19 @@ class PostService:
             return PostResponse(**cached)
 
         post = await self.repo.get_by_id(post_id)
-        if not post or post.is_removed:
+        if not post:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="Post not found"
             )
         response = PostResponse.model_validate(post)
-        await set_cached(cache_key, response.model_dump())
+        if not post.is_removed:
+            await set_cached(cache_key, response.model_dump())
         return response
 
     async def list_community_posts(
-        self, community_id: uuid.UUID, limit: int = 20, offset: int = 0
+        self, community_id: uuid.UUID, limit: int = 20, offset: int = 0, sort: str = "hot"
     ) -> List[PostResponse]:
-        posts = await self.repo.list_by_community(community_id, limit, offset)
+        posts = await self.repo.list_by_community(community_id, limit, offset, sort)
         return [PostResponse.model_validate(p) for p in posts]
 
     async def list_user_posts(
@@ -132,8 +133,11 @@ class PostService:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN, detail="Not the post author"
             )
-        await self.repo.delete(post)
+        await self.repo.update(post, is_removed=True, removed_by=user_id)
         await self.db.commit()
+
+        await invalidate(f"content:post:{post_id}")
+        await invalidate_pattern(f"content:community_posts:{post.community_id}:*")
 
     async def remove_post(
         self, post_id: uuid.UUID, moderator_id: uuid.UUID

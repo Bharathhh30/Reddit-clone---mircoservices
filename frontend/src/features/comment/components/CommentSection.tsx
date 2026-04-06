@@ -1,10 +1,18 @@
 import { useState } from "react"
 import { Link } from "react-router-dom"
-import { ArrowBigUp, ArrowBigDown, CornerDownRight } from "lucide-react"
+import { ArrowBigUp, ArrowBigDown, CornerDownRight, Pencil, Trash2, X, Check } from "lucide-react"
 import { useAuthStore } from "@/store/authStore"
 import { usePostDetailStore } from "@/store/postDetailStore"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "@/components/ui/dialog"
 
 type CommentNode = {
   id: string
@@ -40,8 +48,15 @@ function CommentItem({ comment, postId }: { comment: CommentNode; postId: string
   const [replyText, setReplyText] = useState("")
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [localScore, setLocalScore] = useState(comment.vote_score)
-  const { isAuthenticated } = useAuthStore()
-  const { addComment, vote } = usePostDetailStore()
+  const [isEditing, setIsEditing] = useState(false)
+  const [editText, setEditText] = useState("")
+  const [isSaving, setIsSaving] = useState(false)
+  const [showDeleteDialog, setShowDeleteDialog] = useState(false)
+  const [isDeleting, setIsDeleting] = useState(false)
+  const { isAuthenticated, user: currentUser } = useAuthStore()
+  const { addComment, vote, updateComment, deleteComment } = usePostDetailStore()
+
+  const isOwnComment = currentUser && comment.author_id === currentUser.id
 
   async function handleReply() {
     if (!replyText.trim()) return
@@ -63,10 +78,34 @@ function CommentItem({ comment, postId }: { comment: CommentNode; postId: string
     } catch { /* ignore */ }
   }
 
+  function startEditing() {
+    setEditText(comment.content)
+    setIsEditing(true)
+  }
+
+  async function handleSaveEdit() {
+    if (!editText.trim()) return
+    setIsSaving(true)
+    try {
+      await updateComment(comment.id, editText.trim())
+      setIsEditing(false)
+    } catch { /* ignore */ }
+    finally { setIsSaving(false) }
+  }
+
+  async function handleDelete() {
+    setIsDeleting(true)
+    try {
+      await deleteComment(comment.id)
+      setShowDeleteDialog(false)
+    } catch { /* ignore */ }
+    finally { setIsDeleting(false) }
+  }
+
   return (
     <div
       className="group"
-      style={{ marginLeft: comment.depth > 0 ? `${Math.min(comment.depth, 4) * 16}px` : undefined }}
+      style={{ marginLeft: comment.depth > 0 ? `${Math.min(comment.depth, 8) * 16}px` : undefined }}
     >
       <div className={`flex gap-2 py-2 ${comment.depth > 0 ? "border-l-2 border-border pl-3" : ""}`}>
         {/* Vote column */}
@@ -123,6 +162,25 @@ function CommentItem({ comment, postId }: { comment: CommentNode; postId: string
 
           {comment.is_deleted ? (
             <p className="mt-1 text-sm text-muted-foreground italic">[deleted]</p>
+          ) : isEditing ? (
+            <div className="mt-1 space-y-2">
+              <Textarea
+                value={editText}
+                onChange={(e) => setEditText(e.target.value)}
+                rows={3}
+                className="text-sm"
+              />
+              <div className="flex gap-2">
+                <Button size="sm" onClick={handleSaveEdit} disabled={isSaving || !editText.trim()}>
+                  <Check className="h-3 w-3 mr-1" />
+                  {isSaving ? "Saving..." : "Save"}
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => setIsEditing(false)}>
+                  <X className="h-3 w-3 mr-1" />
+                  Cancel
+                </Button>
+              </div>
+            </div>
           ) : (
             <p className="mt-1 text-sm text-foreground leading-relaxed whitespace-pre-line">
               {comment.content}
@@ -130,14 +188,36 @@ function CommentItem({ comment, postId }: { comment: CommentNode; postId: string
           )}
 
           {/* Actions */}
-          {isAuthenticated && !comment.is_deleted && comment.depth < 4 && (
-            <button
-              onClick={() => setShowReply((s) => !s)}
-              className="mt-1 flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
-            >
-              <CornerDownRight className="h-3 w-3" />
-              Reply
-            </button>
+          {isAuthenticated && !comment.is_deleted && !isEditing && (
+            <div className="mt-1 flex items-center gap-2">
+              {comment.depth < 10 && (
+                <button
+                  onClick={() => setShowReply((s) => !s)}
+                  className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
+                >
+                  <CornerDownRight className="h-3 w-3" />
+                  Reply
+                </button>
+              )}
+              {isOwnComment && (
+                <>
+                  <button
+                    onClick={startEditing}
+                    className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
+                  >
+                    <Pencil className="h-3 w-3" />
+                    Edit
+                  </button>
+                  <button
+                    onClick={() => setShowDeleteDialog(true)}
+                    className="flex items-center gap-1 text-xs text-destructive hover:text-destructive/80 transition-colors"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                    Delete
+                  </button>
+                </>
+              )}
+            </div>
           )}
 
           {/* Reply form */}
@@ -171,6 +251,26 @@ function CommentItem({ comment, postId }: { comment: CommentNode; postId: string
           ))}
         </div>
       )}
+
+      {/* Delete confirmation dialog */}
+      <Dialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Delete comment</DialogTitle>
+            <DialogDescription>
+              Are you sure you want to delete this comment? This action cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowDeleteDialog(false)}>
+              Cancel
+            </Button>
+            <Button variant="destructive" onClick={handleDelete} disabled={isDeleting}>
+              {isDeleting ? "Deleting..." : "Delete"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

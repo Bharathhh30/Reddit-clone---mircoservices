@@ -26,10 +26,15 @@ type PostDetailState = {
   fetchPost: (postId: string) => Promise<void>
   fetchComments: (postId: string) => Promise<void>
   addComment: (postId: string, content: string, parentId?: string) => Promise<void>
+  updateComment: (commentId: string, content: string) => Promise<void>
+  deleteComment: (commentId: string) => Promise<void>
+  updatePost: (postId: string, data: { title?: string; body?: string }) => Promise<void>
+  deletePost: (postId: string) => Promise<void>
   vote: (targetId: string, targetType: "post" | "comment", value: 1 | -1) => Promise<{
     action: string
     vote_score: number
   }>
+  updateVoteScoreWs: (targetId: string, targetType: "post" | "comment", value: number, action: string) => void
 }
 
 export const usePostDetailStore = create<PostDetailState>((set, get) => ({
@@ -65,6 +70,35 @@ export const usePostDetailStore = create<PostDetailState>((set, get) => ({
     await Promise.all([fetchComments(postId), fetchPost(postId)])
   },
 
+  updateComment: async (commentId, content) => {
+    await api.put(`/comments/${commentId}`, { content })
+    const post = get().post
+    if (post) {
+      const { fetchComments } = get()
+      await fetchComments(post.id)
+    }
+  },
+
+  deleteComment: async (commentId) => {
+    await api.delete(`/comments/${commentId}`)
+    const post = get().post
+    if (post) {
+      const { fetchComments, fetchPost } = get()
+      await Promise.all([fetchComments(post.id), fetchPost(post.id)])
+    }
+  },
+
+  updatePost: async (postId, data) => {
+    const { data: updated } = await api.put(`/posts/${postId}`, data)
+    set({ post: updated })
+  },
+
+  deletePost: async (postId) => {
+    await api.delete(`/posts/${postId}`)
+    const { fetchPost } = get()
+    await fetchPost(postId)
+  },
+
   vote: async (targetId, targetType, value) => {
     const { data } = await api.post("/votes/", {
       target_id: targetId,
@@ -79,4 +113,37 @@ export const usePostDetailStore = create<PostDetailState>((set, get) => ({
     }
     return data
   },
+
+  updateVoteScoreWs: (targetId, targetType, value, action) => {
+    if (targetType === "post") {
+      set((s) => {
+        if (!s.post || s.post.id !== targetId) return s
+        let delta = value
+        if (action === "removed") delta = -value
+        else if (action === "flipped") delta = 2 * value
+        return { post: { ...s.post, vote_score: s.post.vote_score + delta } }
+      })
+    } else {
+      set((s) => ({
+        comments: updateCommentScore(s.comments, targetId, value, action),
+      }))
+    }
+  },
 }))
+
+function updateCommentScore(
+  comments: CommentNode[],
+  targetId: string,
+  value: number,
+  action: string,
+): CommentNode[] {
+  return comments.map((c) => {
+    let delta = value
+    if (action === "removed") delta = -value
+    else if (action === "flipped") delta = 2 * value
+    if (c.id === targetId) {
+      return { ...c, vote_score: c.vote_score + delta, replies: updateCommentScore(c.replies, targetId, value, action) }
+    }
+    return { ...c, replies: updateCommentScore(c.replies, targetId, value, action) }
+  })
+}

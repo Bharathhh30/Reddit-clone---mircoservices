@@ -1,12 +1,14 @@
-import { useState } from "react"
+import { useState, useRef } from "react"
 import { useNavigate, useSearchParams } from "react-router-dom"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
+import { ImagePlus, X } from "lucide-react"
 import { useCommunityStore } from "@/store/communityStore"
 import { useAuthStore } from "@/store/authStore"
 import { useEffect } from "react"
 import api from "@/lib/axios"
+import { uploadToCloudinary } from "@/lib/cloudinary"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
@@ -25,7 +27,6 @@ type PostTab = (typeof tabs)[number]
 const postSchema = z.object({
   title: z.string().min(1, "Title is required").max(300),
   body: z.string().optional(),
-  media_url: z.string().url("Must be a valid URL").optional().or(z.literal("")),
   link_url: z.string().url("Must be a valid URL").optional().or(z.literal("")),
   community_id: z.string().uuid("Select a community"),
 })
@@ -42,6 +43,12 @@ export function CreatePostPage() {
   const [selectedCommunitySlug, setSelectedCommunitySlug] = useState("")
   const [isBannedFromSelected, setIsBannedFromSelected] = useState(false)
 
+  // Image upload state
+  const fileInputRef = useRef<HTMLInputElement>(null)
+  const [imageFile, setImageFile] = useState<File | null>(null)
+  const [imagePreview, setImagePreview] = useState<string | null>(null)
+  const [isUploading, setIsUploading] = useState(false)
+
   const preselectedCommunityId = searchParams.get("community") ?? ""
 
   const {
@@ -51,7 +58,7 @@ export function CreatePostPage() {
     formState: { errors, isSubmitting },
   } = useForm<PostForm>({
     resolver: zodResolver(postSchema),
-    defaultValues: { title: "", body: "", media_url: "", link_url: "", community_id: preselectedCommunityId },
+    defaultValues: { title: "", body: "", link_url: "", community_id: preselectedCommunityId },
   })
 
   useEffect(() => {
@@ -76,6 +83,29 @@ export function CreatePostPage() {
     if (!isAuthenticated) navigate("/login")
   }, [isAuthenticated, navigate])
 
+  function handleFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
+    if (!file) return
+    if (!file.type.startsWith("image/")) {
+      setError("Please select an image file")
+      return
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      setError("Image must be under 10 MB")
+      return
+    }
+    setImageFile(file)
+    setImagePreview(URL.createObjectURL(file))
+    setError("")
+  }
+
+  function clearImage() {
+    setImageFile(null)
+    if (imagePreview) URL.revokeObjectURL(imagePreview)
+    setImagePreview(null)
+    if (fileInputRef.current) fileInputRef.current.value = ""
+  }
+
   async function onSubmit(data: PostForm) {
     setError("")
     try {
@@ -84,8 +114,25 @@ export function CreatePostPage() {
         community_id: data.community_id,
       }
 
-      if (activeTab === "text" && data.body) payload.body = data.body
-      if (activeTab === "image" && data.media_url) payload.media_url = data.media_url
+      if (data.body) payload.body = data.body
+
+      if (activeTab === "image") {
+        if (!imageFile) {
+          setError("Please select an image")
+          return
+        }
+        setIsUploading(true)
+        try {
+          const url = await uploadToCloudinary(imageFile)
+          payload.media_url = url
+        } catch {
+          setError("Failed to upload image. Please try again.")
+          return
+        } finally {
+          setIsUploading(false)
+        }
+      }
+
       if (activeTab === "link" && data.link_url) payload.link_url = data.link_url
 
       const { data: post } = await api.post("/posts/", payload)
@@ -172,31 +219,53 @@ export function CreatePostPage() {
           )}
         </div>
 
-        {/* Tab-specific field */}
-        {activeTab === "text" && (
-          <div>
-            <Label htmlFor="body">Body</Label>
-            <Textarea
-              id="body"
-              placeholder="(optional) Write something..."
-              rows={6}
-              {...register("body")}
-              className="mt-1"
-            />
-          </div>
-        )}
+        {/* Body — available for all post types */}
+        <div>
+          <Label htmlFor="body">Body <span className="text-muted-foreground font-normal">(optional)</span></Label>
+          <Textarea
+            id="body"
+            placeholder="Write something..."
+            rows={activeTab === "text" ? 6 : 3}
+            {...register("body")}
+            className="mt-1"
+          />
+        </div>
 
+        {/* Tab-specific field */}
         {activeTab === "image" && (
           <div>
-            <Label htmlFor="media_url">Image URL</Label>
-            <Input
-              id="media_url"
-              placeholder="https://..."
-              {...register("media_url")}
-              className="mt-1"
+            <Label>Image</Label>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              onChange={handleFileSelect}
+              className="hidden"
             />
-            {errors.media_url && (
-              <p className="mt-1 text-xs text-destructive">{errors.media_url.message}</p>
+            {imagePreview ? (
+              <div className="mt-2 relative inline-block">
+                <img
+                  src={imagePreview}
+                  alt="Preview"
+                  className="max-h-64 rounded-md border border-border object-contain"
+                />
+                <button
+                  type="button"
+                  onClick={clearImage}
+                  className="absolute top-1 right-1 flex h-6 w-6 items-center justify-center rounded-full bg-black/60 text-white hover:bg-black/80 transition-colors"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="mt-2 flex w-full items-center justify-center gap-2 rounded-md border-2 border-dashed border-border py-12 text-sm text-muted-foreground hover:border-muted-foreground/50 hover:text-foreground transition-colors"
+              >
+                <ImagePlus className="h-5 w-5" />
+                Click to upload an image
+              </button>
             )}
           </div>
         )}
@@ -220,8 +289,8 @@ export function CreatePostPage() {
           <p className="text-sm text-destructive">{error}</p>
         )}
 
-        <Button type="submit" disabled={isSubmitting || isBannedFromSelected}>
-          {isSubmitting ? "Posting..." : "Post"}
+        <Button type="submit" disabled={isSubmitting || isUploading || isBannedFromSelected}>
+          {isUploading ? "Uploading image..." : isSubmitting ? "Posting..." : "Post"}
         </Button>
       </form>
     </div>

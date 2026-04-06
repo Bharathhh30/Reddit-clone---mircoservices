@@ -21,15 +21,21 @@ class PostRepository:
         return result.scalar_one_or_none()
 
     async def list_by_community(
-        self, community_id: uuid.UUID, limit: int = 20, offset: int = 0
+        self, community_id: uuid.UUID, limit: int = 20, offset: int = 0, sort: str = "hot"
     ) -> List[Post]:
-        result = await self.db.execute(
+        query = (
             select(Post)
             .where(Post.community_id == community_id, Post.is_removed == False)
-            .order_by(desc(Post.created_at))
-            .limit(limit)
-            .offset(offset)
         )
+
+        if sort == "new":
+            query = query.order_by(desc(Post.created_at))
+        elif sort == "top":
+            query = query.order_by(desc(Post.vote_score), desc(Post.created_at))
+        else:  # hot (default)
+            query = query.order_by(desc(Post.vote_score), desc(Post.created_at))
+
+        result = await self.db.execute(query.limit(limit).offset(offset))
         return list(result.scalars().all())
 
     async def list_by_author(

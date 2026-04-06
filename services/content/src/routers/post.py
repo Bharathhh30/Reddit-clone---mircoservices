@@ -15,8 +15,11 @@ async def list_community_posts(
     svc: post_service_dependency,
     limit: int = 20,
     offset: int = 0,
+    sort: str = "hot",
 ):
-    return await svc.list_community_posts(community_id, limit, offset)
+    if sort not in ("hot", "new", "top"):
+        sort = "hot"
+    return await svc.list_community_posts(community_id, limit, offset, sort)
 
 
 @router.get("/community/{community_id}/removed", response_model=List[PostResponse])

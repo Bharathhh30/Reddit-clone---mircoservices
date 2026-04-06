@@ -23,7 +23,7 @@ export type Community = {
   rules: string | null
   creator_id: string
   avatar_url: string | null
-  community_type: "public" | "restricted" | "private"
+  community_type: "public" | "private"
   karma_threshold: number
   member_count: number
   post_count: number

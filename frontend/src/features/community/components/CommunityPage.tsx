@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react"
 import { useParams, Link } from "react-router-dom"
 import { useCommunityStore } from "@/store/communityStore"
-import { useFeedStore } from "@/store/feedStore"
+import { useFeedStore, type FeedSort } from "@/store/feedStore"
 import { useAuthStore } from "@/store/authStore"
 import { PostCard } from "@/features/feed/components/PostCard"
 import { Button } from "@/components/ui/button"
@@ -12,7 +12,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { Users, Calendar, Shield, AlertTriangle } from "lucide-react"
+import { Users, Calendar, Shield, AlertTriangle, Flame, Clock, TrendingUp } from "lucide-react"
 import { CommunitySettings } from "./CommunitySettings"
 
 function formatDate(dateStr: string) {
@@ -32,14 +32,21 @@ export function CommunityPage() {
   const leaveCommunity = useCommunityStore((s) => s.leaveCommunity)
   const [membersOpen, setMembersOpen] = useState(false)
   const [removedAlertOpen, setRemovedAlertOpen] = useState(false)
+  const [communitySort, setCommunitySort] = useState<FeedSort>("hot")
+
+  const SORT_OPTIONS: { value: FeedSort; label: string; icon: React.ReactNode }[] = [
+    { value: "hot", label: "Hot", icon: <Flame className="h-4 w-4" /> },
+    { value: "new", label: "New", icon: <Clock className="h-4 w-4" /> },
+    { value: "top", label: "Top", icon: <TrendingUp className="h-4 w-4" /> },
+  ]
 
   useEffect(() => {
     if (slug) fetchBySlug(slug)
   }, [slug, fetchBySlug])
 
   useEffect(() => {
-    if (community?.id) fetchCommunityPosts(community.id)
-  }, [community?.id, fetchCommunityPosts])
+    if (community?.id) fetchCommunityPosts(community.id, communitySort)
+  }, [community?.id, communitySort, fetchCommunityPosts])
 
   useEffect(() => {
     if (community?.id && user?.id) checkMembership(community.id, user.id)
@@ -216,6 +223,9 @@ export function CommunityPage() {
           communitySlug={community.slug}
           userRole={myRole}
           isPrivate={community.community_type === "private"}
+          description={community.description}
+          rules={community.rules}
+          communityType={community.community_type}
         />
       )}
 
@@ -247,6 +257,24 @@ export function CommunityPage() {
           <span className="flex-1 text-sm text-orange-500 font-medium">You have been removed from this community</span>
         </div>
       )}
+
+      {/* Sort tabs */}
+      <div className="flex gap-1 rounded-lg border border-border bg-card p-1">
+        {SORT_OPTIONS.map((opt) => (
+          <button
+            key={opt.value}
+            onClick={() => setCommunitySort(opt.value)}
+            className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
+              communitySort === opt.value
+                ? "bg-secondary text-foreground"
+                : "text-muted-foreground hover:text-foreground hover:bg-secondary/50"
+            }`}
+          >
+            {opt.icon}
+            {opt.label}
+          </button>
+        ))}
+      </div>
 
       {/* Posts */}
       {postsLoading ? (
