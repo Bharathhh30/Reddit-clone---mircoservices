@@ -1,10 +1,10 @@
 from typing import List, Optional
 from fastapi import APIRouter, Depends
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-from ..schemas.post import PostResponse
-from ..core.dependencies import PostServiceDep, OptionalUser
-from ..core.security import decode_token
-from ..core.community_client import get_user_community_ids
+from ...schemas.post import PostResponse
+from ...core.dependencies import PostServiceDep, OptionalUser
+from ...core.security import decode_token
+from ...core.community_client import get_user_community_ids, get_private_community_ids
 from uuid import UUID
 
 router = APIRouter(prefix="/feed", tags=["feed"])
@@ -33,16 +33,31 @@ async def get_feed(
     posts = await svc.repo.list_feed(
         limit=limit, offset=offset, sort=sort, community_ids=community_ids
     )
+
+    # Filter out private community posts for non-members
+    private_ids = await get_private_community_ids()
+    if private_ids:
+        private_set = set(private_ids)
+        if auth_user:
+            user_community_ids = await get_user_community_ids(auth_user.id)
+            member_set = set(user_community_ids)
+        else:
+            member_set = set()
+        posts = [
+            p for p in posts
+            if p.community_id not in private_set or p.community_id in member_set
+        ]
+
     responses = [PostResponse.model_validate(p) for p in posts]
     if responses:
-        from ..repositories.tag import TagRepository
+        from ...repositories.tag import TagRepository
         tag_repo = TagRepository(svc.db)
         tags_map = await tag_repo.get_posts_tags([r.id for r in responses])
         for r in responses:
             r.tags = tags_map.get(r.id, [])
     if auth_user and responses:
-        from ..repositories.vote import VoteRepository
-        from ..core.enums import VoteType
+        from ...repositories.vote import VoteRepository
+        from ...core.enums import VoteType
         vote_repo = VoteRepository(svc.db)
         votes = await vote_repo.get_user_votes_for_targets(
             auth_user.id, [r.id for r in responses], VoteType.POST

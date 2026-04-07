@@ -1,9 +1,9 @@
 import uuid
 from typing import List
 from fastapi import APIRouter, Depends, status
-from ..schemas.post import PostCreate, PostUpdate, PostResponse
-from ..services.post import PostService
-from ..core.dependencies import current_user_dependency, optional_user_dependency, post_service_dependency 
+from ...schemas.post import PostCreate, PostUpdate, PostResponse
+from ...services.post import PostService
+from ...core.dependencies import current_user_dependency, optional_user_dependency, post_service_dependency 
 
 router = APIRouter(prefix="/posts", tags=["posts"])
 

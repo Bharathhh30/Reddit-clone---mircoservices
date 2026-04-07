@@ -1,8 +1,8 @@
 import uuid
 from typing import List
 from fastapi import APIRouter, Depends, status
-from ..schemas.comment import CommentCreate, CommentUpdate, CommentResponse
-from ..core.dependencies import CurrentUser, OptionalUser, CommentServiceDep
+from ...schemas.comment import CommentCreate, CommentUpdate, CommentResponse
+from ...core.dependencies import CurrentUser, OptionalUser, CommentServiceDep
 
 router = APIRouter(prefix="/comments", tags=["comments"])
 

@@ -1,16 +1,12 @@
 from typing import Annotated, NamedTuple
 from uuid import UUID
 
-from fastapi import Depends, HTTPException
-from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-from jose import JWTError
+from fastapi import Depends, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .security import decode_token
 from ..database import get_db
 from ..services.community import CommunityService
 
-http_bearer = HTTPBearer()
 db_dependency = Annotated[AsyncSession, Depends(get_db)]
 
 
@@ -20,19 +16,19 @@ class AuthUser(NamedTuple):
     avatar_url: str
 
 
-async def get_current_user(
-    credentials: HTTPAuthorizationCredentials = Depends(http_bearer),
-) -> AuthUser:
+async def get_current_user(request: Request) -> AuthUser:
+    """Read gateway-injected X-User-* headers."""
+    user_id = request.headers.get("x-user-id")
+    if not user_id:
+        raise HTTPException(status_code=401, detail="Not authenticated")
     try:
-        payload = decode_token(credentials.credentials)
-        user_id: str | None = payload.get("sub")
-        if not user_id:
-            raise HTTPException(status_code=401, detail="Could not validate user")
-        username: str = payload.get("username", "")
-        avatar_url: str = payload.get("avatar_url", "")
-        return AuthUser(id=UUID(user_id), username=username, avatar_url=avatar_url)
-    except JWTError:
-        raise HTTPException(status_code=401, detail="Could not validate user")
+        return AuthUser(
+            id=UUID(user_id),
+            username=request.headers.get("x-username", ""),
+            avatar_url=request.headers.get("x-avatar-url", ""),
+        )
+    except ValueError:
+        raise HTTPException(status_code=401, detail="Invalid user identity")
 
 
 async def get_community_service(db: db_dependency) -> CommunityService:

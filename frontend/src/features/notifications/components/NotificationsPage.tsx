@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import { Link } from "react-router-dom"
-import { Bell, MessageSquare, ArrowUp, UserPlus, CheckCheck, ShieldCheck, Users, Ban, ShieldBan, UserMinus } from "lucide-react"
+import { Bell, MessageSquare, ArrowUp, UserPlus, CheckCheck, ShieldCheck, Users, Ban, ShieldBan, UserMinus, UserPlus2 } from "lucide-react"
 import { useNotificationStore } from "@/store/notificationStore"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -22,6 +22,7 @@ const ICON_MAP: Record<string, typeof Bell> = {
   UPVOTE_ON_COMMENT: ArrowUp,
   NEW_FOLLOWER: UserPlus,
   JOIN_REQUEST_APPROVED: Users,
+  JOIN_REQUEST_RECEIVED: UserPlus2,
   ROLE_UPDATED: ShieldCheck,
   BANNED_FROM_COMMUNITY: Ban,
   UNBANNED_FROM_COMMUNITY: ShieldBan,
@@ -45,6 +46,8 @@ function notifLabel(n: Notification): string {
       return "started following you"
     case "JOIN_REQUEST_APPROVED":
       return "Your join request was approved"
+    case "JOIN_REQUEST_RECEIVED":
+      return "requested to join your community"
     case "ROLE_UPDATED":
       return "Your role has been updated"
     case "BANNED_FROM_COMMUNITY":
@@ -67,7 +70,7 @@ function notifLink(n: Notification): string | null {
 
 /** Notifications that should open a detail dialog instead of navigating */
 function hasDetailDialog(n: Notification): boolean {
-  return n.notification_type === "ROLE_UPDATED" || n.notification_type === "JOIN_REQUEST_APPROVED" || n.notification_type === "BANNED_FROM_COMMUNITY" || n.notification_type === "UNBANNED_FROM_COMMUNITY" || n.notification_type === "REMOVED_FROM_COMMUNITY"
+  return n.notification_type === "ROLE_UPDATED" || n.notification_type === "JOIN_REQUEST_APPROVED" || n.notification_type === "JOIN_REQUEST_RECEIVED" || n.notification_type === "BANNED_FROM_COMMUNITY" || n.notification_type === "UNBANNED_FROM_COMMUNITY" || n.notification_type === "REMOVED_FROM_COMMUNITY"
 }
 
 function timeAgo(dateStr: string): string {
@@ -201,9 +204,11 @@ export function NotificationsPage() {
             <DialogTitle>
               {selectedNotif?.notification_type === "ROLE_UPDATED"
                 ? "Role Updated"
-                : selectedNotif?.notification_type === "JOIN_REQUEST_APPROVED"
-                  ? "Join Request Approved"
-                  : selectedNotif?.notification_type === "BANNED_FROM_COMMUNITY"
+                : selectedNotif?.notification_type === "JOIN_REQUEST_RECEIVED"
+                  ? "Join Request Received"
+                  : selectedNotif?.notification_type === "JOIN_REQUEST_APPROVED"
+                    ? "Join Request Approved"
+                    : selectedNotif?.notification_type === "BANNED_FROM_COMMUNITY"
                     ? "Banned from Community"
                     : selectedNotif?.notification_type === "UNBANNED_FROM_COMMUNITY"
                       ? "Unbanned from Community"
@@ -241,6 +246,24 @@ export function NotificationsPage() {
                         {selectedNotif.extra_data.new_role}
                       </span>
                     </div>
+                  </div>
+                  <p className="text-[11px] text-muted-foreground">{timeAgo(selectedNotif.created_at)}</p>
+                </>
+              )}
+              {selectedNotif.notification_type === "JOIN_REQUEST_RECEIVED" && (
+                <>
+                  <div className="rounded-md border border-border p-4 space-y-2.5">
+                    <div className="flex items-center gap-2 text-sm">
+                      <span className="text-muted-foreground w-24 shrink-0">Community</span>
+                      <span className="font-medium text-foreground">{selectedNotif.extra_data?.community_name ?? "Unknown"}</span>
+                    </div>
+                    <div className="flex items-center gap-2 text-sm">
+                      <span className="text-muted-foreground w-24 shrink-0">Requested by</span>
+                      <span className="font-medium text-foreground">{selectedNotif.extra_data?.username ?? selectedNotif.actor_username ?? "Unknown"}</span>
+                    </div>
+                    <p className="text-sm text-foreground">
+                      This user has requested to join your community. Go to the community settings to approve or reject.
+                    </p>
                   </div>
                   <p className="text-[11px] text-muted-foreground">{timeAgo(selectedNotif.created_at)}</p>
                 </>

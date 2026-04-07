@@ -7,7 +7,7 @@ from ..repositories.post import PostRepository
 from ..repositories.vote import VoteRepository
 from ..repositories.tag import TagRepository
 from ..schemas.post import PostCreate, PostUpdate, PostResponse
-from ..core.community_client import check_community_ban, check_community_membership
+from ..core.community_client import check_community_ban, check_community_membership, get_community_type, get_private_community_ids, get_user_community_ids
 from ..core.rabbitmq import publish_post_created, publish_post_updated
 from ..core.enums import PostType, VoteType
 from ..core.redis import get_cached, set_cached, invalidate, invalidate_pattern, get_redis
@@ -19,6 +19,19 @@ class PostService:
         self.repo = PostRepository(db)
         self.vote_repo = VoteRepository(db)
         self.tag_repo = TagRepository(db)
+
+    async def _filter_private_posts(self, posts: list, user_id: Optional[uuid.UUID]) -> list:
+        """Remove posts from private communities the user isn't a member of."""
+        private_ids = await get_private_community_ids()
+        if not private_ids:
+            return posts
+        private_set = set(private_ids)
+        if user_id:
+            member_ids = await get_user_community_ids(user_id)
+            member_set = set(member_ids)
+        else:
+            member_set = set()
+        return [p for p in posts if p.community_id not in private_set or p.community_id in member_set]
 
     @staticmethod
     def _infer_post_type(data: PostCreate) -> PostType:
@@ -93,6 +106,21 @@ class PostService:
             if not post.is_removed:
                 await set_cached(cache_key, response.model_dump())
 
+        # Block non-members from viewing private community posts
+        community_type = await get_community_type(response.community_id)
+        if community_type == "private":
+            if not user_id:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="This post belongs to a private community",
+                )
+            member = await check_community_membership(response.community_id, user_id)
+            if not member:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="This post belongs to a private community",
+                )
+
         if user_id:
             votes = await self.vote_repo.get_user_votes_for_targets(user_id, [response.id], VoteType.POST)
             response.user_vote = votes.get(response.id)
@@ -121,6 +149,7 @@ class PostService:
         user_id: Optional[uuid.UUID] = None,
     ) -> List[PostResponse]:
         posts = await self.repo.list_by_author(author_id, limit, offset)
+        posts = await self._filter_private_posts(posts, user_id)
         responses = [PostResponse.model_validate(p) for p in posts]
         if responses:
             tags_map = await self.tag_repo.get_posts_tags([r.id for r in responses])
@@ -237,6 +266,7 @@ class PostService:
             post = await self.repo.get_by_id(pid)
             if post and not post.is_removed:
                 posts.append(post)
+        posts = await self._filter_private_posts(posts, user_id)
         responses = [PostResponse.model_validate(p) for p in posts]
         if responses:
             tags_map = await self.tag_repo.get_posts_tags([r.id for r in responses])

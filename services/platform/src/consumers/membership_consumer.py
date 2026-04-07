@@ -12,6 +12,40 @@ from .base import _run_consumer
 logger = logging.getLogger(__name__)
 
 
+async def _handle_join_requested(data: dict) -> None:
+    event_id = data["event_id"]
+    if await is_processed(event_id):
+        return
+
+    community_id = UUID(data["community_id"])
+    community_name = data["community_name"]
+    user_id = UUID(data["user_id"])
+    username = data.get("username", "Someone")
+    creator_id = UUID(data["creator_id"])
+
+    async with SessionLocal() as db:
+        db.add(Notification(
+            recipient_id=creator_id,
+            actor_id=user_id,
+            notification_type=NotificationType.JOIN_REQUEST_RECEIVED.value,
+            target_id=community_id,
+            target_type="community",
+            extra_data={"community_name": community_name, "username": username},
+            created_at=datetime.utcnow(),
+        ))
+        await db.commit()
+
+    await manager.broadcast(f"user:{creator_id}", {
+        "type": "notification",
+        "notification_type": NotificationType.JOIN_REQUEST_RECEIVED.value,
+        "community_name": community_name,
+        "author_username": username,
+    })
+
+    await mark_processed(event_id)
+    logger.info(f"[community.join_requested] user {user_id} requested to join {community_id}")
+
+
 async def _handle_join_approved(data: dict) -> None:
     event_id = data["event_id"]
     if await is_processed(event_id):
@@ -83,6 +117,10 @@ async def _handle_role_updated(data: dict) -> None:
 
     await mark_processed(event_id)
     logger.info(f"[community.role_updated] user {user_id} role changed from {old_role} to {new_role} in {community_id}")
+
+
+async def start_join_requested_consumer() -> None:
+    await _run_consumer("community.join_requested", _handle_join_requested, "community.join_requested")
 
 
 async def start_join_approved_consumer() -> None:

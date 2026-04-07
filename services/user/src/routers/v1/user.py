@@ -1,6 +1,6 @@
 from fastapi import APIRouter
-from ..schemas.user import UserProfileResponse, UpdateProfileRequest
-from ..core.dependencies import user_service_dependency, current_user_dependency
+from ...schemas.user import UserProfileResponse, UpdateProfileRequest
+from ...core.dependencies import user_service_dependency, current_user_dependency
 
 router = APIRouter(prefix="/users", tags=["Users"])
 

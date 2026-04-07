@@ -77,6 +77,7 @@ async def _handle_vote_cast(data: dict) -> None:
         "target_type": target_type,
         "action": action,
         "value": value,
+        "voter_id": voter_id,
     }
     if post_id_for_broadcast:
         await manager.broadcast(f"post:{post_id_for_broadcast}", vote_payload)

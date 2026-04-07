@@ -17,11 +17,9 @@ from .consumers.ban_consumer import (
     start_member_left_consumer,
     start_member_removed_consumer,
 )
-from .consumers.membership_consumer import start_join_approved_consumer, start_role_updated_consumer
+from .consumers.membership_consumer import start_join_requested_consumer, start_join_approved_consumer, start_role_updated_consumer
 from .routers.websocket import router as ws_router
-from .routers.search import router as search_router
-from .routers.notification import router as notification_router
-from .routers.dashboard import router as dashboard_router
+from .routers.v1 import router as v1_router
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -40,6 +38,7 @@ _CONSUMERS = [
     ("community.member_joined", start_member_joined_consumer),
     ("community.member_left", start_member_left_consumer),
     ("community.member_removed", start_member_removed_consumer),
+    ("community.join_requested", start_join_requested_consumer),
     ("community.join_approved", start_join_approved_consumer),
     ("community.role_updated", start_role_updated_consumer),
 ]
@@ -70,6 +69,4 @@ app.add_middleware(
 )
 
 app.include_router(ws_router)
-app.include_router(search_router, prefix="/v1")
-app.include_router(notification_router, prefix="/v1")
-app.include_router(dashboard_router, prefix="/v1")
+app.include_router(v1_router)

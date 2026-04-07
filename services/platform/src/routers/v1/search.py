@@ -2,9 +2,9 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..database import get_db
-from ..services.search import SearchService
-from ..schemas.search import SearchResponse
+from ...database import get_db
+from ...services.search import SearchService
+from ...schemas.search import SearchResponse
 
 router = APIRouter(prefix="/search", tags=["Search"])
 

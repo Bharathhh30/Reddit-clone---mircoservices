@@ -5,6 +5,7 @@ from fastapi import Depends, HTTPException
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.ext.asyncio import AsyncSession
 from .security import decode_token
+from .redis import is_token_blacklisted
 from ..database import get_db
 from ..repositories.user import UserRepository
 from ..models.user import User
@@ -20,7 +21,11 @@ async def get_current_user(
     ) -> User:
 
     try:
-        payload = decode_token(credentials.credentials)
+        token = credentials.credentials
+        payload = decode_token(token)
+
+        if await is_token_blacklisted(token):
+            raise HTTPException(status_code=401, detail="Token has been revoked")
 
         user_id: str | None = payload.get("sub")
         if not user_id:

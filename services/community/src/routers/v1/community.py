@@ -1,13 +1,13 @@
 from typing import List, Optional
 from uuid import UUID
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..database import get_db
+from ...database import get_db
 
-from ..core.dependencies import current_user_dependency, community_service_dependency
-from ..schemas.community import (
+from ...core.dependencies import current_user_dependency, community_service_dependency
+from ...schemas.community import (
     BanMemberRequest,
     BanResponse,
     BanStatusResponse,
@@ -41,7 +41,7 @@ async def list_communities(service: community_service_dependency):
 @router.post("/health-scores/recalculate")
 async def recalculate_health_scores(db: AsyncSession = Depends(get_db)):
     """Recalculate health scores for all communities (admin/internal)."""
-    from ..services.health import CommunityHealthService
+    from ...services.health import CommunityHealthService
     svc = CommunityHealthService(db)
     count = await svc.calculate_and_update_all()
     return {"updated": count}
@@ -63,6 +63,27 @@ async def get_user_community_ids(
     """Internal endpoint: returns community IDs for a user (used by content service)."""
     members = await service.get_my_memberships(user_id)
     return [str(m.community_id) for m in members]
+
+
+@router.get("/private-ids", response_model=List[str])
+async def get_private_community_ids_endpoint(
+    service: community_service_dependency,
+):
+    """Internal endpoint: returns all private community IDs (used by content service)."""
+    ids = await service.repo.get_private_community_ids()
+    return [str(cid) for cid in ids]
+
+
+@router.get("/by-id/{community_id}", response_model=CommunityResponse)
+async def get_community_by_id(
+    community_id: UUID,
+    service: community_service_dependency,
+):
+    """Internal endpoint: get community by UUID (used by content service)."""
+    community = await service.repo.get_by_id(community_id)
+    if not community:
+        raise HTTPException(status_code=404, detail="Community not found")
+    return community
 
 
 @router.get("/{slug}", response_model=CommunityResponse)

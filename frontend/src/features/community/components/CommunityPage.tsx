@@ -12,7 +12,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { Users, Calendar, Shield, AlertTriangle, Clock, TrendingUp, ShieldAlert, RotateCcw, Activity } from "lucide-react"
+import { Users, Calendar, Shield, AlertTriangle, Clock, TrendingUp, ShieldAlert, RotateCcw, Activity, Lock } from "lucide-react"
 import api from "@/lib/axios"
 import type { Post } from "@/types"
 import { CommunitySettings } from "./CommunitySettings"
@@ -69,8 +69,12 @@ export function CommunityPage() {
   }, [slug, fetchBySlug])
 
   useEffect(() => {
-    if (community?.id) fetchCommunityPosts(community.id, communitySort)
-  }, [community?.id, communitySort, fetchCommunityPosts])
+    if (community?.id) {
+      const isPrivate = community.community_type === "private"
+      const canView = isMember || user?.id === community.creator_id
+      if (!isPrivate || canView) fetchCommunityPosts(community.id, communitySort)
+    }
+  }, [community?.id, community?.community_type, community?.creator_id, communitySort, fetchCommunityPosts, isMember, user?.id])
 
   useEffect(() => {
     if (community?.id && user?.id) checkMembership(community.id, user.id)
@@ -145,6 +149,7 @@ export function CommunityPage() {
   }
 
   const isCreator = user?.id === community.creator_id
+  const isPrivateAndNotMember = community.community_type === "private" && !isMember && !isCreator
 
   return (
     <div className="space-y-4">
@@ -301,7 +306,7 @@ export function CommunityPage() {
       )}
 
       {/* Create post shortcut */}
-      {isAuthenticated && !isBanned && !isRemoved && (
+      {isAuthenticated && !isBanned && !isRemoved && !isPrivateAndNotMember && (
         <Link
           to={`/submit?community=${community.id}`}
           className="flex items-center gap-3 rounded-md border border-border bg-card p-3 hover:border-muted-foreground/30 transition-colors"
@@ -333,6 +338,18 @@ export function CommunityPage() {
         </div>
       )}
 
+      {isPrivateAndNotMember ? (
+        <div className="flex flex-col items-center gap-3 rounded-md border border-border bg-card py-16">
+          <Lock className="h-10 w-10 text-muted-foreground/40" />
+          <h3 className="text-sm font-semibold text-foreground">This community is private</h3>
+          <p className="text-xs text-muted-foreground text-center max-w-xs">
+            {isPending
+              ? "Your request to join is pending approval."
+              : "You must be a member to view posts in this community."}
+          </p>
+        </div>
+      ) : (
+        <>
       {/* Sort tabs */}
       <div className="flex gap-1 rounded-lg border border-border bg-card p-1">
         {SORT_OPTIONS.map((opt) => (
@@ -425,6 +442,8 @@ export function CommunityPage() {
             />
           ))}
         </div>
+      )}
+        </>
       )}
 
       {/* Removed user alert dialog */}

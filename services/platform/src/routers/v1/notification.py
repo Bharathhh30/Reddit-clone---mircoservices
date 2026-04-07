@@ -4,10 +4,10 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..database import get_db
-from ..core.dependencies import current_user_dependency
-from ..services.notification import NotificationService
-from ..schemas.notification import NotificationResponse, UnreadCountResponse
+from ...database import get_db
+from ...core.dependencies import current_user_dependency
+from ...services.notification import NotificationService
+from ...schemas.notification import NotificationResponse, UnreadCountResponse
 
 router = APIRouter(prefix="/notifications", tags=["Notifications"])
 

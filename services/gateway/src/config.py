@@ -8,6 +8,9 @@ class Settings(BaseSettings):
     CONTENT_SERVICE_URL: str = "http://localhost:8004"
     PLATFORM_SERVICE_URL: str = "http://localhost:8005"
     GATEWAY_PORT: int = 8000
+    SECRET_KEY: str = ""
+    ALGORITHM: str = "HS256"
+    REDIS_URL: str = "redis://localhost:6379"
 
     model_config = SettingsConfigDict(env_file=".env")
 

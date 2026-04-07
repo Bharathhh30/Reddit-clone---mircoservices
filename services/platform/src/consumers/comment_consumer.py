@@ -20,6 +20,7 @@ logger = logging.getLogger(__name__)
 
 async def _handle_comment_created(data: dict) -> None:
     event_id = data["event_id"]
+    logger.info(f"[comment.created] ▶ received event {event_id}, post={data.get('post_id')}, author={data.get('author_id')}")
     if await is_processed(event_id):
         logger.info(f"[comment.created] already processed {event_id}, skipping")
         return
@@ -134,7 +135,10 @@ async def _handle_comment_created(data: dict) -> None:
         await db.commit()
 
     # WS: new_comment broadcast
-    await manager.broadcast(f"post:{post_id}", {
+    room = f"post:{post_id}"
+    room_clients = len(manager._rooms.get(room, set()))
+    logger.info(f"[comment.created] ▶ broadcasting new_comment to room={room}, clients={room_clients}")
+    await manager.broadcast(room, {
         "type": "new_comment",
         "comment_id": str(comment_id),
         "post_id": str(post_id),

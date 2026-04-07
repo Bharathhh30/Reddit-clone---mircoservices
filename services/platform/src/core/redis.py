@@ -21,6 +21,11 @@ def get_redis() -> aioredis.Redis:
     return _redis_client
 
 
+async def is_token_blacklisted(token: str) -> bool:
+    r = get_redis()
+    return await r.exists(f"blacklist:{token}") == 1
+
+
 async def is_processed(event_id: str) -> bool:
     """Return True if this event_id has already been handled."""
     r = get_redis()

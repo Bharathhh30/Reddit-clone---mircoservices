@@ -2,18 +2,13 @@ from typing import Annotated, NamedTuple, Optional
 from uuid import UUID
 
 from fastapi import Depends, HTTPException, Request
-from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-from jose import JWTError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .security import decode_token
 from ..database import get_db
 from ..services.post import PostService
 from ..services.comment import CommentService
 from ..services.vote import VoteService
 
-http_bearer = HTTPBearer()
-optional_http_bearer = HTTPBearer(auto_error=False)
 db_dependency = Annotated[AsyncSession, Depends(get_db)]
 
 
@@ -23,19 +18,19 @@ class AuthUser(NamedTuple):
     avatar_url: str
 
 
-async def get_current_user(
-    credentials: HTTPAuthorizationCredentials = Depends(http_bearer),
-) -> AuthUser:
+async def get_current_user(request: Request) -> AuthUser:
+    """Read gateway-injected X-User-* headers."""
+    user_id = request.headers.get("x-user-id")
+    if not user_id:
+        raise HTTPException(status_code=401, detail="Not authenticated")
     try:
-        payload = decode_token(credentials.credentials)
-        user_id: str | None = payload.get("sub")
-        username: str = payload.get("username", "")
-        avatar_url: str = payload.get("avatar_url", "")
-        if not user_id:
-            raise HTTPException(status_code=401, detail="Could not validate user")
-        return AuthUser(id=UUID(user_id), username=username, avatar_url=avatar_url)
-    except JWTError:
-        raise HTTPException(status_code=401, detail="Could not validate user")
+        return AuthUser(
+            id=UUID(user_id),
+            username=request.headers.get("x-username", ""),
+            avatar_url=request.headers.get("x-avatar-url", ""),
+        )
+    except ValueError:
+        raise HTTPException(status_code=401, detail="Invalid user identity")
 
 
 async def get_post_service(db: db_dependency) -> PostService:
@@ -56,20 +51,18 @@ comment_service_dependency = Annotated[CommentService, Depends(get_comment_servi
 vote_service_dependency = Annotated[VoteService, Depends(get_vote_service)]
 
 
-async def get_optional_current_user(
-    credentials: Optional[HTTPAuthorizationCredentials] = Depends(optional_http_bearer),
-) -> Optional[AuthUser]:
-    if not credentials:
+async def get_optional_current_user(request: Request) -> Optional[AuthUser]:
+    """Read gateway-injected X-User-* headers — returns None if absent."""
+    user_id = request.headers.get("x-user-id")
+    if not user_id:
         return None
     try:
-        payload = decode_token(credentials.credentials)
-        user_id: str | None = payload.get("sub")
-        username: str = payload.get("username", "")
-        avatar_url: str = payload.get("avatar_url", "")
-        if not user_id:
-            return None
-        return AuthUser(id=UUID(user_id), username=username, avatar_url=avatar_url)
-    except JWTError:
+        return AuthUser(
+            id=UUID(user_id),
+            username=request.headers.get("x-username", ""),
+            avatar_url=request.headers.get("x-avatar-url", ""),
+        )
+    except ValueError:
         return None
 
 

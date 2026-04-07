@@ -16,6 +16,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { useState, useCallback } from "react"
 import { useWebSocket } from "@/hooks/useWebSocket"
+import axios from "axios"
 
 export function Navbar() {
   const { user, isAuthenticated, logout } = useAuthStore()
@@ -24,10 +25,28 @@ export function Navbar() {
   const navigate = useNavigate()
   const [searchQuery, setSearchQuery] = useState("")
 
-  // WebSocket: live notification count bump + toast
-  const token = typeof window !== "undefined" ? localStorage.getItem("access_token") : null
+  // Reactive WS token — updates when refreshed
+  const [wsToken, setWsToken] = useState(() => localStorage.getItem("access_token"))
+
+  // When server rejects expired token: refresh via HTTP, then update state to trigger reconnect
+  const handleAuthError = useCallback(async () => {
+    try {
+      const refreshToken = localStorage.getItem("refresh_token")
+      if (!refreshToken) return
+      const { data } = await axios.post(
+        `${import.meta.env.VITE_API_URL}/auth/refresh`,
+        { refresh_token: refreshToken },
+      )
+      localStorage.setItem("access_token", data.access_token)
+      localStorage.setItem("refresh_token", data.refresh_token)
+      setWsToken(data.access_token) // triggers re-render → useWebSocket reconnects
+      console.log("[WS] 🔄 token refreshed, reconnecting notifications WS")
+    } catch {
+      console.log("[WS] 🚫 token refresh failed, giving up")
+    }
+  }, [])
   const handleNotifWs = useCallback(
-    (msg: { type: string; notification_type?: string; author_username?: string; post_id?: string }) => {
+    (msg: { type: string; notification_type?: string; author_username?: string; post_id?: string; community_name?: string }) => {
       if (msg.type === "notification") {
         useNotificationStore.setState((s) => ({ unreadCount: s.unreadCount + 1 }))
 
@@ -45,15 +64,22 @@ export function Navbar() {
           useUIStore.getState().showToast(`u/${author} upvoted your post`, msg.post_id)
         } else if (msg.notification_type === "UPVOTE_ON_COMMENT") {
           useUIStore.getState().showToast(`u/${author} upvoted your comment`, msg.post_id)
+        } else if (msg.notification_type === "JOIN_REQUEST_RECEIVED") {
+          const community = msg.community_name ?? "a community"
+          useUIStore.getState().showToast(`u/${author} requested to join r/${community}`)
+        } else if (msg.notification_type === "JOIN_REQUEST_APPROVED") {
+          const community = msg.community_name ?? "a community"
+          useUIStore.getState().showToast(`r/${community} — your join request was approved!`)
         }
       }
     },
     [],
   )
   useWebSocket({
-    path: `/ws/notifications?token=${token ?? ""}`,
+    path: `/ws/notifications?token=${wsToken ?? ""}`,
     onMessage: handleNotifWs,
-    enabled: isAuthenticated && !!token,
+    enabled: isAuthenticated && !!wsToken,
+    onAuthError: handleAuthError,
   })
 
   function handleSearch(e: React.FormEvent) {

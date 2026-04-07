@@ -75,6 +75,14 @@ class CommunityRepository:
         )
         return list(result.scalars().all())
 
+    async def get_private_community_ids(self) -> List[uuid.UUID]:
+        """Return IDs of all private communities."""
+        from ..core.enums import CommunityType
+        result = await self.db.execute(
+            select(Community.id).where(Community.community_type == CommunityType.PRIVATE)
+        )
+        return list(result.scalars().all())
+
     async def update_health_score(self, community_id: uuid.UUID, score: float) -> None:
         await self.db.execute(
             update(Community).where(Community.id == community_id).values(health_score=score)

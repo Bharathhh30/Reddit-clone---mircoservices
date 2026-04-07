@@ -84,7 +84,9 @@ async def http_proxy(request: Request, path: str):
         stripped = prefix.lstrip("/")
         if path == stripped or path.startswith(f"{stripped}/"):
             upstream_path = f"/v1/{path}"
-            return await proxy_request(request, target_url, upstream_path)
+            # Auth service keeps its own JWT handling (it issues tokens)
+            is_auth = stripped == "auth"
+            return await proxy_request(request, target_url, upstream_path, skip_auth=is_auth)
 
     return {"detail": "No upstream service for this path"}, 404
 

@@ -130,6 +130,17 @@ async def publish_member_removed(
     })
 
 
+async def publish_join_requested(community_id: str, community_name: str, user_id: str, username: str, creator_id: str) -> None:
+    await _publish("community.join_requested", {
+        "event_id": str(_uuid.uuid4()),
+        "community_id": community_id,
+        "community_name": community_name,
+        "user_id": user_id,
+        "username": username,
+        "creator_id": creator_id,
+    })
+
+
 async def publish_join_approved(community_id: str, community_name: str, user_id: str) -> None:
     await _publish("community.join_approved", {
         "event_id": str(_uuid.uuid4()),

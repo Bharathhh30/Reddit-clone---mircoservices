@@ -6,6 +6,7 @@ import aiosmtplib
 from ..core.enums import TokenPurpose
 from fastapi import BackgroundTasks, HTTPException
 from ..core.config import settings
+from ..core.redis import blacklist_token
 from sqlalchemy.ext.asyncio import AsyncSession
 from ..repositories.user import UserRepository
 from ..repositories.email_token import EmailTokenRepository
@@ -117,7 +118,18 @@ class AuthService:
 
         return TokenResponse(access_token=access_token, refresh_token=new_refresh_token)
 
-    async def logout(self, refresh_token: str) -> MessageResponse:
+    async def logout(self, refresh_token: str, access_token: str) -> MessageResponse:
+        # Blacklist the access token in Redis for its remaining lifetime
+        from ..core.security import decode_token
+        try:
+            payload = decode_token(access_token)
+            exp = payload.get("exp")
+            if exp:
+                remaining = exp - int(datetime.now(timezone.utc).timestamp())
+                await blacklist_token(access_token, remaining)
+        except Exception:
+            pass  # Token already expired or invalid — nothing to blacklist
+
         token_record = await self.refresh_token_repo.get_by_token(refresh_token)
         if token_record:
             await self.refresh_token_repo.revoke(token_record.id)

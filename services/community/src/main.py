@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from .routers.community import router as community_router
+from .routers.v1 import router as v1_router
 from .core.consumer import start_post_created_consumer, start_user_updated_consumer
 
 logging.basicConfig(level=logging.INFO)
@@ -37,4 +37,4 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-app.include_router(community_router, prefix="/v1")
+app.include_router(v1_router)

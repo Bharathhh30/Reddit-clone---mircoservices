@@ -1,6 +1,6 @@
 from fastapi import APIRouter, status
-from ..schemas.vote import VoteCreate, VoteActionResponse
-from ..core.dependencies import CurrentUser, VoteServiceDep
+from ...schemas.vote import VoteCreate, VoteActionResponse
+from ...core.dependencies import CurrentUser, VoteServiceDep
 
 router = APIRouter(prefix="/votes", tags=["votes"])
 

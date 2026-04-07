@@ -46,3 +46,29 @@ async def get_user_community_ids(user_id: UUID) -> List[UUID]:
     except Exception as e:
         logger.error(f"Failed to get user community IDs: {e}")
     return []
+
+
+async def get_private_community_ids() -> List[UUID]:
+    """Returns list of all private community UUIDs."""
+    try:
+        url = f"{settings.COMMUNITY_SERVICE_URL}/v1/communities/private-ids"
+        async with httpx.AsyncClient() as client:
+            response = await client.get(url, timeout=5.0)
+            if response.status_code == 200:
+                return [UUID(cid) for cid in response.json()]
+    except Exception as e:
+        logger.error(f"Failed to get private community IDs: {e}")
+    return []
+
+
+async def get_community_type(community_id: UUID) -> str | None:
+    """Returns 'public' or 'private', or None on failure."""
+    try:
+        url = f"{settings.COMMUNITY_SERVICE_URL}/v1/communities/by-id/{community_id}"
+        async with httpx.AsyncClient() as client:
+            response = await client.get(url, timeout=5.0)
+            if response.status_code == 200:
+                return response.json().get("community_type")
+    except Exception as e:
+        logger.error(f"Failed to get community type: {e}")
+    return None

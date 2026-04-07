@@ -1,4 +1,4 @@
-import { useEffect, useRef, useCallback } from "react"
+import { useEffect, useRef } from "react"
 
 type WSMessage = {
   type: string
@@ -12,6 +12,8 @@ type UseWebSocketOptions = {
   onMessage: (msg: WSMessage) => void
   /** Whether to connect (default true) */
   enabled?: boolean
+  /** Called when server rejects the token (close code 1008). Use to refresh and update path. */
+  onAuthError?: () => void
 }
 
 const WS_BASE = (() => {
@@ -23,67 +25,85 @@ const WS_BASE = (() => {
   return "ws://localhost:5173"
 })()
 
-export function useWebSocket({ path, onMessage, enabled = true }: UseWebSocketOptions) {
-  const wsRef = useRef<WebSocket | null>(null)
+export function useWebSocket({ path, onMessage, enabled = true, onAuthError }: UseWebSocketOptions) {
   const onMessageRef = useRef(onMessage)
   onMessageRef.current = onMessage
+  const onAuthErrorRef = useRef(onAuthError)
+  onAuthErrorRef.current = onAuthError
 
-  const reconnectTimer = useRef<ReturnType<typeof setTimeout>>()
-  const mountedRef = useRef(true)
-
-  const connect = useCallback(() => {
-    if (!mountedRef.current) return
-
-    // Close any existing connection
-    if (wsRef.current) {
-      wsRef.current.onclose = null
-      wsRef.current.close()
-      wsRef.current = null
-    }
-
-    const url = `${WS_BASE}${path}`
-    const ws = new WebSocket(url)
-    wsRef.current = ws
-
-    ws.onopen = () => {
-      console.debug(`[WS] connected: ${path}`)
-    }
-
-    ws.onmessage = (event) => {
-      try {
-        const data = JSON.parse(event.data) as WSMessage
-        onMessageRef.current(data)
-      } catch {
-        // ignore non-JSON messages
-      }
-    }
-
-    ws.onclose = () => {
-      if (mountedRef.current) {
-        reconnectTimer.current = setTimeout(connect, 3000)
-      }
-    }
-
-    ws.onerror = () => {
-      ws.close()
-    }
-  }, [path])
+  // Keep latest path in a ref so reconnect() reads the freshest value
+  // (e.g. after an HTTP token refresh writes a new JWT to localStorage)
+  const pathRef = useRef(path)
+  pathRef.current = path
 
   useEffect(() => {
-    mountedRef.current = true
+    if (!enabled || !path) return
 
-    if (enabled) {
-      connect()
-    }
+    let cancelled = false
+    let ws: WebSocket | null = null
+    let reconnectTimer: ReturnType<typeof setTimeout> | undefined
 
-    return () => {
-      mountedRef.current = false
-      clearTimeout(reconnectTimer.current)
-      if (wsRef.current) {
-        wsRef.current.onclose = null
-        wsRef.current.close()
-        wsRef.current = null
+    function connect() {
+      if (cancelled) return
+
+      // Use pathRef so reconnects pick up a refreshed token
+      const currentPath = pathRef.current
+      const url = `${WS_BASE}${currentPath}`
+      console.log(`[WS] connecting to: ${url}`)
+      ws = new WebSocket(url)
+
+      ws.onopen = () => {
+        if (cancelled) {
+          console.log(`[WS] cancelled after open, closing: ${currentPath}`)
+          ws?.close()
+          return
+        }
+        console.log(`[WS] ✅ connected: ${currentPath} (readyState=${ws?.readyState})`)
+      }
+
+      ws.onmessage = (event) => {
+        if (cancelled) return
+        try {
+          const data = JSON.parse(event.data) as WSMessage
+          console.log(`[WS] 📩 message on ${currentPath}:`, data.type, data)
+          onMessageRef.current(data)
+        } catch {
+          // ignore non-JSON messages
+        }
+      }
+
+      ws.onclose = (e) => {
+        console.log(`[WS] ❌ closed: ${currentPath} (code=${e.code}, reason=${e.reason}, clean=${e.wasClean}, cancelled=${cancelled})`)
+        if (cancelled) return
+        // 1008 = policy violation (invalid/expired token) — try auth refresh
+        if (e.code === 1008) {
+          console.log(`[WS] 🚫 server rejected token, calling onAuthError: ${currentPath}`)
+          onAuthErrorRef.current?.()
+          return
+        }
+        reconnectTimer = setTimeout(connect, 3000)
+      }
+
+      ws.onerror = (e) => {
+        console.log(`[WS] ⚠️ error on ${currentPath}:`, e)
       }
     }
-  }, [connect, enabled])
+
+    connect()
+
+    return () => {
+      cancelled = true
+      clearTimeout(reconnectTimer)
+      if (ws) {
+        ws.onopen = null
+        ws.onmessage = null
+        ws.onclose = null
+        ws.onerror = null
+        if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) {
+          ws.close()
+        }
+        ws = null
+      }
+    }
+  }, [path, enabled])
 }

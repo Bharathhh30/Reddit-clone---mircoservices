@@ -19,7 +19,7 @@ class DashboardService:
         if not user or user.role != "ADMIN":
             raise HTTPException(status_code=403, detail="Admin access required")
 
-        week_ago = datetime.now(timezone.utc) - timedelta(days=7)
+        week_ago = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=7)
         total_users, new_users, total_communities, total_posts, total_comments = (
             await self.repo.count_users(),
             await self.repo.count_new_users_since(week_ago),

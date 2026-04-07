@@ -1,4 +1,5 @@
 services:
+  # ── Infrastructure ────────────────────────────────────────────────
   postgres:
     image: postgres:16-alpine
     container_name: reddit-postgres
@@ -10,6 +11,7 @@ services:
       - "5433:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+      - ./scripts/init-db.sh:/docker-entrypoint-initdb.d/init-db.sh
     restart: unless-stopped
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres"]
@@ -42,22 +44,131 @@ services:
       timeout: 5s
       retries: 5
 
-  api:
-    build: .
-    container_name: reddit-api
+  # ── Microservices ─────────────────────────────────────────────────
+  auth:
+    build: ./services/auth
+    container_name: reddit-auth
     ports:
-      - "8000:8000"
-    env_file:
-      - .env
+      - "8001:8001"
     environment:
-      - REDIS_URL=redis://redis:6379
-    volumes:
-      - sqlite_data:/app/data
+      DATABASE_URL: postgresql+asyncpg://postgres:postgres@postgres:5432/auth_db
+      SECRET_KEY: super-secret-dev-key-change-in-production
+      ALGORITHM: HS256
+      ACCESS_TOKEN_EXPIRE_MINUTES: "30"
+      REFRESH_TOKEN_EXPIRE_DAYS: "30"
+      SMTP_HOST: smtp.gmail.com
+      SMTP_PORT: "587"
+      SMTP_USER: ${SMTP_USER:-noreply@example.com}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-changeme}
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
+      REDIS_URL: redis://redis:6379
     depends_on:
+      postgres:
+        condition: service_healthy
       redis:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
     restart: unless-stopped
 
+  user:
+    build: ./services/user
+    container_name: reddit-user
+    ports:
+      - "8002:8002"
+    environment:
+      DATABASE_URL: postgresql+asyncpg://postgres:postgres@postgres:5432/user_db
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    restart: unless-stopped
+
+  community:
+    build: ./services/community
+    container_name: reddit-community
+    ports:
+      - "8003:8003"
+    environment:
+      DATABASE_URL: postgresql+asyncpg://postgres:postgres@postgres:5432/community_db
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
+      REDIS_URL: redis://redis:6379
+      CONTENT_SERVICE_URL: http://content:8004
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    restart: unless-stopped
+
+  content:
+    build: ./services/content
+    container_name: reddit-content
+    ports:
+      - "8004:8004"
+    environment:
+      DATABASE_URL: postgresql+asyncpg://postgres:postgres@postgres:5432/content_db
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
+      REDIS_URL: redis://redis:6379
+      COMMUNITY_SERVICE_URL: http://community:8003
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    restart: unless-stopped
+
+  platform:
+    build: ./services/platform
+    container_name: reddit-platform
+    ports:
+      - "8005:8005"
+    environment:
+      DATABASE_URL: postgresql+asyncpg://postgres:postgres@postgres:5432/platform_db
+      SECRET_KEY: super-secret-dev-key-change-in-production
+      ALGORITHM: HS256
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    restart: unless-stopped
+
+  gateway:
+    build: ./services/gateway
+    container_name: reddit-gateway
+    ports:
+      - "8000:8000"
+    environment:
+      AUTH_SERVICE_URL: http://auth:8001
+      USER_SERVICE_URL: http://user:8002
+      COMMUNITY_SERVICE_URL: http://community:8003
+      CONTENT_SERVICE_URL: http://content:8004
+      PLATFORM_SERVICE_URL: http://platform:8005
+      GATEWAY_PORT: "8000"
+      SECRET_KEY: super-secret-dev-key-change-in-production
+      ALGORITHM: HS256
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      - auth
+      - user
+      - community
+      - content
+      - platform
+    restart: unless-stopped
+
 volumes:
-  sqlite_data:
   postgres_data:

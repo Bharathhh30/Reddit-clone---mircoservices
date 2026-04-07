@@ -149,7 +149,7 @@ function CommentItem({ comment, postId }: { comment: CommentNode; postId: string
                   </div>
                 )}
                 <Link
-                  to={`/user/${comment.author_username ?? comment.author_id}`}
+                  to={`/u/${comment.author_username ?? comment.author_id}`}
                   className="font-medium text-foreground hover:underline"
                 >
                   u/{comment.author_username ?? comment.author_id.slice(0, 8)}

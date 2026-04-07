@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.enums import CommunityRole, CommunityType, MemberStatus
 from ..core.utils import generate_slug
-from ..core.rabbitmq import publish_community_created, publish_community_updated, publish_member_banned, publish_member_unbanned, publish_member_joined, publish_member_left, publish_member_removed, publish_join_approved, publish_role_updated
+from ..core.rabbitmq import publish_community_created, publish_community_updated, publish_member_banned, publish_member_unbanned, publish_member_joined, publish_member_left, publish_member_removed, publish_join_approved, publish_join_requested, publish_role_updated
 from ..repositories.community import CommunityRepository
 from ..repositories.community_member import CommunityMemberRepository
 from ..repositories.community_ban import CommunityBanRepository
@@ -140,6 +140,13 @@ class CommunityService:
         if community.community_type == CommunityType.PRIVATE:
             await self.member_repo.add(user_id, community_id, role=CommunityRole.MEMBER, username=username, avatar_url=avatar_url, status=MemberStatus.PENDING)
             await self.db.refresh(community)
+            await publish_join_requested(
+                community_id=str(community_id),
+                community_name=community.title,
+                user_id=str(user_id),
+                username=username,
+                creator_id=str(community.creator_id),
+            )
             return community
 
         await self.member_repo.add(user_id, community_id, role=CommunityRole.MEMBER, username=username, avatar_url=avatar_url)

@@ -8,7 +8,7 @@ from ..repositories.post import PostRepository
 from ..repositories.vote import VoteRepository
 from ..schemas.comment import CommentCreate, CommentUpdate, CommentResponse
 from ..core.utils import build_comment_tree
-from ..core.community_client import check_community_ban
+from ..core.community_client import check_community_ban, check_community_membership, get_community_type
 from ..core.rabbitmq import publish_comment_created
 from ..core.enums import VoteType
 
@@ -35,6 +35,16 @@ class CommentService:
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="You are banned from this community",
             )
+
+        # Block non-members from commenting on private community posts
+        community_type = await get_community_type(post.community_id)
+        if community_type == "private":
+            member = await check_community_membership(post.community_id, author_id)
+            if not member:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="You must be a member of this private community to comment",
+                )
 
         depth = 0
         path = ""
@@ -103,6 +113,22 @@ class CommentService:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="Post not found"
             )
+
+        # Block non-members from viewing comments on private community posts
+        community_type = await get_community_type(post.community_id)
+        if community_type == "private":
+            if not user_id:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="This post belongs to a private community",
+                )
+            member = await check_community_membership(post.community_id, user_id)
+            if not member:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="This post belongs to a private community",
+                )
+
         comments = await self.comment_repo.list_by_post(post_id)
 
         # Look up the current user's votes for all comments in one query

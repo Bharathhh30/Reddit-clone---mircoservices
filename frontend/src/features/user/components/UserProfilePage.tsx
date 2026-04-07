@@ -114,12 +114,7 @@ export function UserProfilePage() {
             )}
 
             <div className="mt-2 flex items-center gap-4 text-xs text-muted-foreground">
-              <div>
-                <span className="font-mono font-semibold text-foreground">
-                  {user.karma}
-                </span>{" "}
-                karma
-              </div>
+              
               <div className="flex items-center gap-1">
                 <Calendar className="h-3.5 w-3.5" />
                 <span>Joined {formatDate(user.created_at)}</span>

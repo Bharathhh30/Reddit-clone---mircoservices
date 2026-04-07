@@ -3,7 +3,7 @@ import logging
 from fastapi import FastAPI
 from contextlib import asynccontextmanager
 from fastapi.middleware.cors import CORSMiddleware
-from .routers.user import router as user_router
+from .routers.v1 import router as v1_router
 from .core.rabbitmq import start_user_registered_consumer
 
 logging.basicConfig(level=logging.INFO)
@@ -32,4 +32,4 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-app.include_router(user_router, prefix="/v1")
+app.include_router(v1_router)

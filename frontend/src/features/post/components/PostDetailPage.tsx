@@ -76,15 +76,6 @@ export function PostDetailPage() {
     return () => setViewingPostId(null)
   }, [id, setViewingPostId])
 
-  // Polling fallback: refetch comments every 10s for reliability
-  useEffect(() => {
-    if (!id) return
-    const interval = setInterval(() => {
-      fetchComments(id)
-    }, 10_000)
-    return () => clearInterval(interval)
-  }, [id, fetchComments])
-
   // WebSocket: live comments + vote updates (instant when WS works)
   const handleWsMessage = useCallback(
     (msg: { type: string; [key: string]: unknown }) => {
@@ -95,6 +86,8 @@ export function PostDetailPage() {
           s.post ? { post: { ...s.post, comment_count: s.post.comment_count + 1 } } : s,
         )
       } else if (msg.type === "vote_update") {
+        // Skip own votes — score already set from the API response
+        if (currentUser && msg.voter_id === currentUser.id) return
         updateVoteScoreWs(
           msg.target_id as string,
           msg.target_type as "post" | "comment",
@@ -103,7 +96,7 @@ export function PostDetailPage() {
         )
       }
     },
-    [id, fetchComments, updateVoteScoreWs],
+    [id, fetchComments, updateVoteScoreWs, currentUser],
   )
   useWebSocket({ path: id ? `/ws/post/${id}` : "", onMessage: handleWsMessage, enabled: !!id })
 

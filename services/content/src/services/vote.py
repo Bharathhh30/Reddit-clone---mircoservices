@@ -1,5 +1,6 @@
 import uuid
 from fastapi import HTTPException, status
+from sqlalchemy import update as sa_update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..repositories.vote import VoteRepository
@@ -9,6 +10,8 @@ from ..schemas.vote import VoteCreate, VoteResponse, VoteActionResponse
 from ..core.enums import VoteType, VoteValue
 from ..core.community_client import check_community_ban
 from ..core.rabbitmq import publish_vote_cast
+from ..models.post import Post
+from ..models.comment import Comment
 
 
 class VoteService:
@@ -40,6 +43,14 @@ class VoteService:
         post = await self.post_repo.get_by_id(target.post_id)
         return post.community_id
 
+    async def _atomic_score_update(self, target_id: uuid.UUID, target_type: VoteType, delta: int):
+        """SQL-level atomic increment to avoid race conditions."""
+        if target_type == VoteType.POST:
+            stmt = sa_update(Post).where(Post.id == target_id).values(vote_score=Post.vote_score + delta)
+        else:
+            stmt = sa_update(Comment).where(Comment.id == target_id).values(vote_score=Comment.vote_score + delta)
+        await self.db.execute(stmt)
+
     async def cast_vote(
         self, data: VoteCreate, user_id: uuid.UUID
     ) -> VoteActionResponse:
@@ -62,7 +73,7 @@ class VoteService:
                 target_type=data.target_type,
                 value=data.value,
             )
-            target.vote_score += data.value.value
+            await self._atomic_score_update(data.target_id, data.target_type, data.value.value)
             await self.db.commit()
             await self.db.refresh(target)
             await publish_vote_cast(
@@ -84,7 +95,7 @@ class VoteService:
             # Same vote = undo
             previous = existing.value.value
             await self.vote_repo.delete(existing)
-            target.vote_score -= previous
+            await self._atomic_score_update(data.target_id, data.target_type, -previous)
             await self.db.commit()
             await self.db.refresh(target)
             await publish_vote_cast(
@@ -102,11 +113,11 @@ class VoteService:
             )
 
         else:
-            # Flip vote — save previous BEFORE update (SQLAlchemy identity map)
+            # Flip vote
             previous = existing.value.value
             karma_delta = data.value.value - previous
             await self.vote_repo.update_value(existing, data.value)
-            target.vote_score += karma_delta
+            await self._atomic_score_update(data.target_id, data.target_type, karma_delta)
             await self.db.commit()
             await self.db.refresh(target)
             await publish_vote_cast(

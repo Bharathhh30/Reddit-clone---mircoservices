@@ -4,10 +4,10 @@ from uuid import UUID
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..database import get_db
-from ..core.dependencies import current_user_dependency
-from ..services.dashboard import DashboardService
-from ..schemas.dashboard import AdminDashboardResponse, ModeratorDashboardResponse, MeDashboardResponse
+from ...database import get_db
+from ...core.dependencies import current_user_dependency
+from ...services.dashboard import DashboardService
+from ...schemas.dashboard import AdminDashboardResponse, ModeratorDashboardResponse, MeDashboardResponse
 
 router = APIRouter(prefix="/dashboard", tags=["Dashboard"])
 
