@@ -13,7 +13,7 @@ export default defineConfig({
   server: {
     proxy: {
       "/ws": {
-        target: "http://localhost:8005",
+        target: "http://localhost:8000",
         ws: true,
       },
       "/api": {
