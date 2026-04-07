@@ -79,7 +79,7 @@ async def _handle_comment_created(data: dict) -> None:
         if row:
             author_username = row
 
-        # Notify parent comment author first (reply takes priority over post comment)
+        # Notify parent comment author first (reply takes priority)
         if parent_author_id_raw:
             parent_author_id = UUID(parent_author_id_raw)
             if parent_author_id not in notified_ids:
@@ -94,6 +94,27 @@ async def _handle_comment_created(data: dict) -> None:
                 ))
                 created_notifications.append((parent_author_id, NotificationType.REPLY_TO_COMMENT.value))
                 notified_ids.add(parent_author_id)
+
+        # Notify @mentioned users (before generic post/commenter notifications
+        # so an explicit mention isn't swallowed by a less-specific type)
+        mentioned_usernames = data.get("mentioned_usernames") or []
+        for username in mentioned_usernames:
+            result_mention = await db.execute(
+                select(UserSearch.user_id).where(UserSearch.username == username)
+            )
+            mentioned_user_id = result_mention.scalar_one_or_none()
+            if mentioned_user_id and mentioned_user_id not in notified_ids:
+                db.add(Notification(
+                    recipient_id=mentioned_user_id,
+                    actor_id=author_id,
+                    notification_type=NotificationType.MENTION_IN_COMMENT.value,
+                    target_id=comment_id,
+                    target_type="comment",
+                    post_id=post_id,
+                    created_at=datetime.utcnow(),
+                ))
+                created_notifications.append((mentioned_user_id, NotificationType.MENTION_IN_COMMENT.value))
+                notified_ids.add(mentioned_user_id)
 
         # Notify post author
         if post_author_id not in notified_ids:

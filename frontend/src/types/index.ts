@@ -45,6 +45,7 @@ export type Post = {
   author_avatar_url: string | null
   vote_score: number
   comment_count: number
+  is_deleted: boolean
   is_removed: boolean
   user_vote: number | null
   tags: string[]

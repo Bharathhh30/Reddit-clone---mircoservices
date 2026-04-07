@@ -1,3 +1,4 @@
+import re
 import uuid
 from typing import List
 from fastapi import HTTPException, status
@@ -90,6 +91,9 @@ class CommentService:
         await self.post_repo.increment_comment_count(data.post_id)
         await self.db.commit()
 
+        # Parse @mentions from comment body
+        mentioned_usernames = list(set(re.findall(r'@(\w+)', comment.content)))
+
         await publish_comment_created(
             comment_id=str(comment.id),
             body=comment.content,
@@ -101,6 +105,7 @@ class CommentService:
             parent_author_id=str(parent.author_id) if parent else None,
             community_id=str(post.community_id),
             created_at=comment.created_at.isoformat(),
+            mentioned_usernames=mentioned_usernames,
         )
 
         resp = CommentResponse.model_validate(comment)

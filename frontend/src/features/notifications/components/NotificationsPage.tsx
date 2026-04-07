@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import { Link } from "react-router-dom"
-import { Bell, MessageSquare, ArrowUp, UserPlus, CheckCheck, ShieldCheck, Users, Ban, ShieldBan, UserMinus, UserPlus2 } from "lucide-react"
+import { Bell, MessageSquare, ArrowUp, UserPlus, CheckCheck, ShieldCheck, Users, Ban, ShieldBan, UserMinus, UserPlus2, AtSign } from "lucide-react"
 import { useNotificationStore } from "@/store/notificationStore"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -27,6 +27,7 @@ const ICON_MAP: Record<string, typeof Bell> = {
   BANNED_FROM_COMMUNITY: Ban,
   UNBANNED_FROM_COMMUNITY: ShieldBan,
   REMOVED_FROM_COMMUNITY: UserMinus,
+  MENTION_IN_COMMENT: AtSign,
 }
 
 function notifLabel(n: Notification): string {
@@ -56,6 +57,8 @@ function notifLabel(n: Notification): string {
       return "You have been unbanned from a community"
     case "REMOVED_FROM_COMMUNITY":
       return "You have been removed from a community"
+    case "MENTION_IN_COMMENT":
+      return "mentioned you in a comment"
     default:
       return n.notification_type.toLowerCase().replace(/_/g, " ")
   }

@@ -124,6 +124,7 @@ async def publish_comment_created(
     parent_author_id: str | None,
     community_id: str,
     created_at: str,
+    mentioned_usernames: list[str] | None = None,
 ) -> None:
     await _publish("comment.created", {
         "event_id": str(_uuid.uuid4()),
@@ -137,6 +138,7 @@ async def publish_comment_created(
         "parent_author_id": parent_author_id,
         "community_id": community_id,
         "created_at": created_at,
+        "mentioned_usernames": mentioned_usernames or [],
     })
 
 

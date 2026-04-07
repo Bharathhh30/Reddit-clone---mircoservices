@@ -26,7 +26,7 @@ class PostRepository:
     ) -> List[Post]:
         query = (
             select(Post)
-            .where(Post.community_id == community_id, Post.is_removed == False)
+            .where(Post.community_id == community_id, Post.is_removed == False, Post.is_deleted == False)
         )
 
         if sort == "new":
@@ -44,7 +44,7 @@ class PostRepository:
     ) -> List[Post]:
         result = await self.db.execute(
             select(Post)
-            .where(Post.author_id == author_id, Post.is_removed == False)
+            .where(Post.author_id == author_id, Post.is_removed == False, Post.is_deleted == False)
             .order_by(desc(Post.created_at))
             .limit(limit)
             .offset(offset)
@@ -58,7 +58,7 @@ class PostRepository:
         sort: str = "hot",
         community_ids: Optional[List[uuid.UUID]] = None,
     ) -> List[Post]:
-        query = select(Post).where(Post.is_removed == False)
+        query = select(Post).where(Post.is_removed == False, Post.is_deleted == False)
 
         if community_ids is not None:
             query = query.where(Post.community_id.in_(community_ids))
@@ -78,7 +78,7 @@ class PostRepository:
     ) -> List[Post]:
         result = await self.db.execute(
             select(Post)
-            .where(Post.community_id == community_id, Post.is_removed == True)
+            .where(Post.community_id == community_id, Post.is_removed == True, Post.is_deleted == False)
             .order_by(desc(Post.updated_at))
             .limit(limit)
             .offset(offset)
@@ -127,7 +127,7 @@ class PostRepository:
         r = await self.db.execute(
             select(func.count())
             .select_from(Post)
-            .where(Post.community_id == community_id, Post.is_removed == False, Post.created_at >= one_week_ago)
+            .where(Post.community_id == community_id, Post.is_removed == False, Post.is_deleted == False, Post.created_at >= one_week_ago)
         )
         posts_this_week = r.scalar() or 0
 

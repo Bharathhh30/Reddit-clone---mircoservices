@@ -6,7 +6,7 @@ import { useAuthStore } from "@/store/authStore"
 import { useNotificationStore } from "@/store/notificationStore"
 import { TooltipProvider } from "@/components/ui/tooltip"
 
-const AUTH_PAGES = new Set(["/login", "/register"])
+const AUTH_PAGES = new Set(["/login", "/register", "/forgot-password", "/reset-password"])
 const NO_SIDEBAR_PREFIXES = ["/u/", "/search"]
 
 export function RootLayout() {

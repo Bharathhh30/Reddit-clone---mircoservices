@@ -44,6 +44,28 @@ function timeAgo(dateStr: string): string {
   return new Date(dateStr).toLocaleDateString()
 }
 
+/** Renders comment text with @mentions as clickable user links */
+function CommentContent({ text }: { text: string }) {
+  const parts = text.split(/(@\w+)/g)
+  return (
+    <p className="mt-1 text-sm text-foreground leading-relaxed whitespace-pre-line">
+      {parts.map((part, i) =>
+        /^@\w+$/.test(part) ? (
+          <Link
+            key={i}
+            to={`/u/${part.slice(1)}`}
+            className="text-primary font-medium hover:underline"
+          >
+            {part}
+          </Link>
+        ) : (
+          <span key={i}>{part}</span>
+        ),
+      )}
+    </p>
+  )
+}
+
 function CommentItem({ comment, postId }: { comment: CommentNode; postId: string }) {
   const [showReply, setShowReply] = useState(false)
   const [replyText, setReplyText] = useState("")
@@ -185,9 +207,7 @@ function CommentItem({ comment, postId }: { comment: CommentNode; postId: string
               </div>
             </div>
           ) : (
-            <p className="mt-1 text-sm text-foreground leading-relaxed whitespace-pre-line">
-              {comment.content}
-            </p>
+            <CommentContent text={comment.content} />
           )}
 
           {/* Actions */}

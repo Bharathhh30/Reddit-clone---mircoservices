@@ -24,6 +24,7 @@ class Post(Base):
     author_avatar_url: Mapped[str | None] = mapped_column(String(2048), nullable=True)
     vote_score: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     comment_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    is_deleted: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     is_removed: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     removed_by: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
     created_at: Mapped[DateTime] = mapped_column(

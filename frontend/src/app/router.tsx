@@ -2,6 +2,8 @@ import { BrowserRouter, Routes, Route } from "react-router-dom"
 import { RootLayout } from "./layout"
 import { LoginForm } from "@/features/auth/components/LoginForm"
 import { RegisterForm } from "@/features/auth/components/RegisterForm"
+import { ForgotPasswordForm } from "@/features/auth/components/ForgotPasswordForm"
+import { ResetPasswordForm } from "@/features/auth/components/ResetPasswordForm"
 import { FeedPage } from "@/features/feed/components/FeedPage"
 import { CreatePostPage } from "@/features/post/components/CreatePostPage"
 import { PostDetailPage } from "@/features/post/components/PostDetailPage"
@@ -22,6 +24,8 @@ export function Router() {
           <Route path="/" element={<FeedPage />} />
           <Route path="/login" element={<LoginForm />} />
           <Route path="/register" element={<RegisterForm />} />
+          <Route path="/forgot-password" element={<ForgotPasswordForm />} />
+          <Route path="/reset-password" element={<ResetPasswordForm />} />
           <Route path="/submit" element={<CreatePostPage />} />
           <Route path="/post/:id" element={<PostDetailPage />} />
           <Route path="/r/:slug" element={<CommunityPage />} />

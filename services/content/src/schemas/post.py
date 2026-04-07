@@ -49,6 +49,7 @@ class PostResponse(BaseModel):
     author_avatar_url: Optional[str] = None
     vote_score: int
     comment_count: int
+    is_deleted: bool
     is_removed: bool
     user_vote: Optional[int] = None
     tags: list[str] = []

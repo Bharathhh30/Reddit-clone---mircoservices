@@ -70,6 +70,8 @@ export function Navbar() {
         } else if (msg.notification_type === "JOIN_REQUEST_APPROVED") {
           const community = msg.community_name ?? "a community"
           useUIStore.getState().showToast(`r/${community} — your join request was approved!`)
+        } else if (msg.notification_type === "MENTION_IN_COMMENT") {
+          useUIStore.getState().showToast(`u/${author} mentioned you in a comment`, msg.post_id)
         }
       }
     },

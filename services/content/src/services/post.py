@@ -103,7 +103,7 @@ class PostService:
                 )
             response = PostResponse.model_validate(post)
             response.tags = await self.tag_repo.get_post_tags(post_id)
-            if not post.is_removed:
+            if not post.is_removed and not post.is_deleted:
                 await set_cached(cache_key, response.model_dump())
 
         # Block non-members from viewing private community posts
@@ -167,7 +167,7 @@ class PostService:
         self, post_id: uuid.UUID, data: PostUpdate, user_id: uuid.UUID
     ) -> PostResponse:
         post = await self.repo.get_by_id(post_id)
-        if not post or post.is_removed:
+        if not post or post.is_removed or post.is_deleted:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="Post not found"
             )
@@ -203,7 +203,7 @@ class PostService:
 
     async def delete_post(self, post_id: uuid.UUID, user_id: uuid.UUID) -> None:
         post = await self.repo.get_by_id(post_id)
-        if not post or post.is_removed:
+        if not post or post.is_deleted:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="Post not found"
             )
@@ -211,7 +211,7 @@ class PostService:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN, detail="Not the post author"
             )
-        await self.repo.update(post, is_removed=True, removed_by=user_id)
+        await self.repo.update(post, is_deleted=True)
         await self.db.commit()
 
         await invalidate(f"content:post:{post_id}")

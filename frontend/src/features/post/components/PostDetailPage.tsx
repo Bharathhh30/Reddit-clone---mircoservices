@@ -166,7 +166,13 @@ export function PostDetailPage() {
       </Link>
 
       {/* Post */}
-      {post.is_removed ? (
+      {post.is_deleted ? (
+        <article className="rounded-md border border-border bg-card p-6">
+          <p className="text-sm text-muted-foreground italic">
+            [Post deleted by author]
+          </p>
+        </article>
+      ) : post.is_removed ? (
         <article className="rounded-md border border-border bg-card p-6">
           <p className="text-sm text-muted-foreground italic">
             [Post removed by moderator]

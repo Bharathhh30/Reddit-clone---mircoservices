@@ -96,11 +96,21 @@ export function PostCard({ post, communityName, onRemove }: PostCardProps) {
     finally { setIsDeleting(false) }
   }
 
-  if (post.is_removed) {
+  if (post.is_deleted) {
     return (
       <article className="border border-border rounded-md bg-card p-4">
         <p className="text-sm text-muted-foreground italic">
           [Post deleted by u/{post.author_username ?? "unknown"}]
+        </p>
+      </article>
+    )
+  }
+
+  if (post.is_removed) {
+    return (
+      <article className="border border-border rounded-md bg-card p-4">
+        <p className="text-sm text-muted-foreground italic">
+          [Post removed by moderator]
         </p>
       </article>
     )
