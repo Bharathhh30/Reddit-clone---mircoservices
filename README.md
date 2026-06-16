@@ -1,6 +1,8 @@
-# Reddit Clone — Backend API
+# Reddit Clone
 
-A full-featured Reddit-style backend built with **FastAPI**, **async SQLAlchemy 2.0**, **SQLite** (→ PostgreSQL in production), **Redis**, **WebSockets**, and **Alembic** migrations.
+A full-featured Reddit-style platform built with a **microservices architecture**. Six backend services communicate via **RabbitMQ**, fronted by an **API Gateway**, with a **React** SPA and real-time **WebSocket** updates.
+
+> The original **monolith** (SQLite + single FastAPI app) lives in [`/src/`](src/) — see its [own README](src/README.md).
 
 ---
 
@@ -8,254 +10,216 @@ A full-featured Reddit-style backend built with **FastAPI**, **async SQLAlchemy 
 
 | Layer | Technology |
 |-------|-----------|
-| Framework | FastAPI |
-| ORM | SQLAlchemy 2.0 (async) |
-| Database | SQLite (dev) → PostgreSQL (prod via asyncpg) |
-| Migrations | Alembic |
-| Auth | JWT (python-jose) + bcrypt (passlib) |
-| Cache / Blacklist | Redis (aioredis) |
-| Real-time | WebSockets (FastAPI native) |
-| Email | aiosmtplib + Mailtrap (dev) |
-| Background Jobs | APScheduler (AsyncIOScheduler) |
-| Validation | Pydantic v2 + pydantic-settings |
-| Package Manager | uv |
-| Testing | pytest + httpx |
+| **Frontend** | React 19, TypeScript, Vite 8, Tailwind CSS 4, shadcn/ui, Zustand, React Router 7, React Hook Form + Zod |
+| **API Gateway** | FastAPI, httpx (reverse proxy), WebSocket forwarding, Redis (token blacklist) |
+| **Services** | FastAPI, async SQLAlchemy 2.0, Pydantic v2 |
+| **Database** | PostgreSQL 16 (one DB per service) |
+| **Migrations** | Alembic (per service, async via asyncpg) |
+| **Auth** | JWT HS256 (python-jose) + bcrypt (passlib) |
+| **Cache / Blacklist** | Redis |
+| **Messaging** | RabbitMQ (aio-pika, topic exchange) |
+| **Real-time** | WebSockets (FastAPI native) |
+| **Email** | aiosmtplib + Gmail App Password (STARTTLS) |
+| **Background Jobs** | APScheduler (AsyncIOScheduler) |
+| **Containerization** | Docker Compose |
+| **Package Manager** | uv |
+| **Testing** | pytest, pytest-asyncio, pytest-cov (544 tests, 80%+ coverage) |
 
 ---
 
-## Architecture
-
-This project follows a strict **layered architecture** enforced across every feature:
+## Architecture Overview
 
 ```
-HTTP Request
-     │
-     ▼
-┌─────────────┐
-│   Router    │  ← Validates HTTP (path params, query params, auth)
-│  (FastAPI)  │    Uses Annotated dependency injection
-└──────┬──────┘
-       │ calls
-       ▼
-┌─────────────┐
-│   Service   │  ← Business logic, authorization, orchestration
-│   Layer     │    Raises HTTPExceptions, triggers side-effects
-└──────┬──────┘
-       │ calls
-       ▼
-┌─────────────┐
-│ Repository  │  ← All DB queries live here, owns commits
-│   Layer     │    Returns ORM objects, no business logic
-└──────┬──────┘
-       │ uses
-       ▼
-┌─────────────┐
-│  SQLAlchemy │  ← Async session, models, relationships
-│   Models    │
-└─────────────┘
+┌────────────────────────────────────────────────────────────┐
+│                       React SPA                            │
+│           (Vite + Tailwind + shadcn/ui + Zustand)          │
+└─────────────────────────┬──────────────────────────────────┘
+                          │  HTTP / WebSocket
+                          ▼
+┌─────────────────────────────────────────────────────────────┐
+│                   API Gateway  :8000                         │
+│  JWT validation · Token blacklist · Header injection        │
+│  Reverse proxy (httpx) · WebSocket forwarding               │
+└──┬──────────┬──────────┬──────────┬──────────┬──────────────┘
+   │          │          │          │          │
+   ▼          ▼          ▼          ▼          ▼
+┌──────┐  ┌──────┐  ┌─────────┐  ┌───────┐  ┌────────┐
+│ Auth │  │ User │  │Community│  │Content│  │Platform│
+│ :8001│  │ :8002│  │  :8003  │  │ :8004 │  │  :8005 │
+└──┬───┘  └──┬───┘  └──┬──────┘  └──┬────┘  └──┬─────┘
+   │         │         │            │           │
+   ▼         ▼         ▼            ▼           ▼
+ auth_db   user_db  community_db content_db  platform_db
+             (PostgreSQL 16 — one database per service)
+
+         ┌──────────────┐       ┌───────┐
+         │   RabbitMQ   │       │ Redis │
+         │  (pub/sub)   │       │(cache)│
+         └──────────────┘       └───────┘
 ```
 
-### Design Patterns Used
+### Service Responsibilities
 
-| Pattern | Where |
-|---------|-------|
-| **Repository Pattern** | All `src/repositories/` — isolates DB queries |
-| **Service Layer Pattern** | All `src/services/` — centralized business logic |
-| **Dependency Injection** | `src/core/dependencies.py` — FastAPI `Depends()` + `Annotated` |
-| **DTO Pattern** | All `src/schemas/` — Pydantic v2 models as Data Transfer Objects |
-| **Singleton** | `ConnectionManager` — single WebSocket room manager instance |
-| **Factory Pattern** | `get_*_service()` functions in `dependencies.py` |
+| Service | Port | Role |
+|---------|------|------|
+| **Gateway** | 8000 | Reverse proxy, JWT validation, token blacklist (Redis), header injection (`X-User-Id`, `X-Username`, `X-Avatar-Url`, `X-User-Role`), WebSocket forwarding |
+| **Auth** | 8001 | Registration, login, logout, JWT issuance, email verification, password reset, refresh token rotation, rate limiting |
+| **User** | 8002 | User profiles, preferences, karma tracking |
+| **Community** | 8003 | Community CRUD, memberships, roles, banning, health scoring, join requests (private communities) |
+| **Content** | 8004 | Posts (text/link/media), comments (threaded + @mentions), votes (atomic SQL scoring), tags, feed generation |
+| **Platform** | 8005 | Search (6 tabs), notifications (with debounce), dashboards (admin/mod/member), WebSocket connection management |
+
+### Layered Architecture (per service)
+
+Each service follows the same strict layered pattern:
+
+```
+Router (v1/)  →  Service  →  Repository  →  SQLAlchemy Models
+  (HTTP)       (business)    (DB queries)       (ORM)
+```
+
+- **Schemas** (Pydantic v2) sit alongside for request/response validation
+- **Core** contains config, dependencies, enums, security, Redis, and RabbitMQ helpers
 
 ---
 
-## Real-time Architecture (WebSockets)
+## Event-Driven Communication (RabbitMQ)
 
-```
-Client A ──────ws─────┐
-Client B ──────ws─────┤──► ConnectionManager ──► room dict
-Client C ──────ws─────┘         │
-                                 │
-             ┌───────────────────┼───────────────────┐
-             ▼                   ▼                   ▼
-      Post Rooms          Community Rooms       User Rooms
-  rooms[post_id]     community_rooms[id]    user_rooms[user_id]
-  ─────────────       ──────────────────    ─────────────────
-  • new_comment        • new_post            • notification
-  • comment_updated    • vote_update (post)
-  • comment_deleted
-  • vote_update
-    (post + comment)
-```
+Services communicate asynchronously through a `reddit_clone_events` topic exchange using a **choreography saga** pattern — no central orchestrator.
 
-**WebSocket Endpoints:**
+| Event | Published by | Consumed by | Effect |
+|-------|-------------|-------------|--------|
+| `user.created` | Auth | User (create profile), Platform (search index) |
+| `user.updated` | User | Community, Content, Platform (sync profile) |
+| `post.created` | Content | Community (post count), Platform (search + WS broadcast) |
+| `post.updated` | Content | Platform (update search index) |
+| `post.deleted` | Content | Community (decrement post count) |
+| `comment.created` | Content | Platform (notifications + WS broadcast) |
+| `comment.deleted` | Content | Platform (cleanup) |
+| `vote.cast` | Content | Platform (karma + notifications + WS broadcast) |
+| `community.created` | Community | Platform (search index) |
+| `community.updated` | Community | Platform (search index) |
+| `member.joined` | Community | Platform (stats + notifications) |
+| `member.left` | Community | Platform (stats) |
+| `member.removed` | Community | Platform (notifications) |
+| `member.banned/unbanned` | Community | Platform (notifications) |
+| `join_requested/approved/rejected` | Community | Platform (notifications) |
+| `role_updated` | Community | Platform (notifications) |
 
-| URL | Room type | Events received |
-|-----|-----------|----------------|
-| `ws://host/ws/posts/{post_id}?token=` | Post room | `new_comment`, `comment_updated`, `comment_deleted`, `vote_update` |
-| `ws://host/ws/communities/{community_id}?token=` | Community room | `new_post`, `vote_update` |
-| `ws://host/ws/notifications?token=` | User room | `notification` |
+All queues are **durable** with **persistent delivery** — messages survive service restarts. Each consumer is **idempotent** (Platform uses Redis `event_id` deduplication).
 
 ---
 
-## Request Flow — Example: Cast a Vote
+## API Gateway
+
+Built entirely in **FastAPI** — no external tools (no Kong, no Nginx).
 
 ```
-POST /vote/
-     │
-     ▼
-vote_router.cast_vote()
-     │  injects current_user + VoteService
-     ▼
-VoteService.cast_vote()
-     ├── VoteRepository.get_vote()          ← check if vote exists
-     ├── VoteRepository.create/update/delete_vote()
-     ├── target.vote_score +=/-= delta      ← update ORM object
-     ├── db.commit()
-     ├── UserRepository.update_karma()      ← author's karma
-     ├── manager.broadcast_community()      ← live community feed
-     └── manager.broadcast()               ← live post feed
+Frontend → Gateway :8000 → Downstream Service
 ```
+
+**Request flow:**
+1. Decode JWT from `Authorization: Bearer <token>` header
+2. Check token blacklist in Redis
+3. Extract `sub`, `username`, `avatar_url`, `role` from JWT payload
+4. Strip `Authorization` header
+5. Inject `X-User-Id`, `X-Username`, `X-Avatar-Url`, `X-User-Role` headers
+6. Proxy to the correct downstream service via `httpx.AsyncClient`
+
+**Route table:**
+```
+/api/v1/auth/*          → auth:8001       (skip_auth — JWT passed through)
+/api/v1/users/*         → user:8002
+/api/v1/communities/*   → community:8003
+/api/v1/posts/*         → content:8004
+/api/v1/comments/*      → content:8004
+/api/v1/votes/*         → content:8004
+/api/v1/feed/*          → content:8004
+/api/v1/search/*        → platform:8005
+/api/v1/notifications/* → platform:8005
+/api/v1/dashboard/*     → platform:8005
+
+/ws/feed                → platform:8005   (WebSocket)
+/ws/community/{id}      → platform:8005   (WebSocket)
+/ws/post/{id}           → platform:8005   (WebSocket)
+/ws/notifications       → platform:8005   (WebSocket)
+```
+
+**Exceptions:**
+- **Auth routes** — `skip_auth=True`, JWT passed through (Auth Service needs the raw token)
+- **WebSocket** — Platform Service validates token from `?token=` query param (WS can't send custom headers)
+
+**Security:** Downstream services trust `X-User-*` headers blindly — safe because they are only reachable via the internal Docker network.
 
 ---
 
-## Notification Flow
+## Real-time WebSockets
 
-```
-CommentService.create_comment()
-      │
-      ├── post.author != commenter?
-      │         └── NotificationService.create_notification(COMMENT_ON_POST)
-      │                   ├── NotificationRepository.create_notification()  ← DB
-      │                   └── manager.send_to_user(recipient_id, payload)   ← WebSocket
-      │
-      └── parent comment exists?
-                └── NotificationService.create_notification(REPLY_TO_COMMENT)
-                          ├── NotificationRepository.create_notification()
-                          └── manager.send_to_user(...)
-```
+WebSocket connections are established through the Gateway and managed by Platform's `ConnectionManager`:
+
+| URL | Room | Events |
+|-----|------|--------|
+| `/ws/feed?token=` | Global feed | `new_post`, `vote_update` |
+| `/ws/community/{id}?token=` | Community | `new_post`, `vote_update` |
+| `/ws/post/{id}?token=` | Post | `new_comment`, `comment_updated`, `comment_deleted`, `vote_update` |
+| `/ws/notifications?token=` | User-private | `notification` |
 
 ---
 
-## Community Health Score Formula
+## Frontend
 
-Runs every 24 hours via APScheduler:
+### Tech Stack
 
-```
-health_score = (post_frequency   × 0.30)
-             + (engagement        × 0.30)
-             + (member_count      × 0.20)
-             + (vote_positivity   × 0.10)
-             + (member_growth     × 0.10)
+React 19 + TypeScript + Vite 8 + Tailwind CSS 4 + shadcn/ui + Zustand + React Router 7
 
-Each signal = min(raw_value / max_reference, 1.0)
+### Pages & Routes
 
-MAX references:
-  posts/week = 10    avg_comments/post = 5
-  members    = 1000  avg_vote_score    = 10
-  new_members/week = 50
-```
+| Route | Page |
+|-------|------|
+| `/` | Feed (hot/new/top, all/joined, infinite scroll) |
+| `/login` | Login |
+| `/register` | Register |
+| `/forgot-password` | Forgot password |
+| `/reset-password` | Reset password |
+| `/submit` | Create post (text/link/media) |
+| `/post/:id` | Post detail + threaded comments |
+| `/r/:slug` | Community page + posts |
+| `/u/:username` | User profile |
+| `/search` | Search (posts, communities, comments, media, people) |
+| `/create-community` | Create community |
+| `/notifications` | Notification list |
+| `/dashboard` | Admin / moderator / user dashboard |
+| `/settings` | User settings |
+| `/tag/:tagName` | Posts by tag |
 
----
+### State Management (Zustand)
 
-## Folder Structure
+| Store | Purpose |
+|-------|---------|
+| `authStore` | Auth state, tokens, login/logout, auto-refresh |
+| `feedStore` | Feed posts, sorting, filtering, infinite scroll |
+| `communityStore` | Joined communities, current community |
+| `postDetailStore` | Current post, comments tree |
+| `notificationStore` | Notifications, unread count, live updates |
+| `uiStore` | Theme (dark/light), toasts |
 
-```
-reddit-clone/
-├── alembic/                        # Database migration configuration
-│   ├── env.py                      # Imports all models, configures autogenerate
-│   ├── script.py.mako              # Migration file template
-│   └── versions/                   # All generated migration files
-│
-├── scripts/
-│   └── make_admin.py               # One-off script to elevate a user to ADMIN role
-│
-├── src/
-│   ├── main.py                     # FastAPI app entry point; includes all routers; lifespan scheduler
-│   ├── database.py                 # Async engine, SessionLocal, Base, get_db dependency
-│   │
-│   ├── core/                       # Cross-cutting concerns shared across all layers
-│   │   ├── config.py               # Pydantic Settings — reads .env (DB, JWT, SMTP, Redis)
-│   │   ├── dependencies.py         # All FastAPI Annotated dependencies (current_user, services)
-│   │   ├── enums.py                # All Enum definitions (UserRole, VoteType, PostType, etc.)
-│   │   ├── security.py             # Password hashing, JWT creation and decoding
-│   │   ├── connection_manager.py   # WebSocket room manager singleton (post/community/user rooms)
-│   │   ├── rate_limiter.py         # Redis-backed login rate limiter (5 attempts per 15 min)
-│   │   ├── redis.py                # Redis client, token blacklist helpers
-│   │   └── utils.py               # Slug generator, comment tree builder, async email sender
-│   │
-│   ├── models/                     # SQLAlchemy ORM models (one file per table)
-│   │   ├── user.py                 # User — auth, karma, role, profile
-│   │   ├── community.py            # Community — title, slug, type, health_score, post/member counts
-│   │   ├── community_member.py     # CommunityMember — user↔community join with role
-│   │   ├── post.py                 # Post — content, type, vote_score, removed flag
-│   │   ├── comment.py              # Comment — threaded via path/depth, soft-delete
-│   │   ├── vote.py                 # Vote — unique per (user, target, type)
-│   │   ├── email_token.py          # EmailToken — verification and password reset
-│   │   ├── refresh_token.py        # RefreshToken — JWT refresh with revoke support
-│   │   └── notification.py         # Notification — typed events between users
-│   │
-│   ├── schemas/                    # Pydantic v2 DTOs for request/response validation
-│   │   ├── user.py                 # UserCreate, UserUpdate, UserResponse, login/auth schemas
-│   │   ├── community.py            # CommunityCreate, CommunityUpdate, CommunityResponse
-│   │   ├── post.py                 # PostCreate, PostUpdate, PostResponse
-│   │   ├── comment.py              # CommentCreate, CommentUpdate, CommentResponse (nested)
-│   │   ├── vote.py                 # VoteCreate
-│   │   ├── email_token.py          # VerifyEmailRequest, ForgotPasswordRequest, ResetPasswordRequest
-│   │   ├── notification.py         # NotificationResponse
-│   │   ├── search.py               # SearchResponse (posts + communities + users)
-│   │   └── dashboard.py            # AdminDashboardResponse, ModeratorDashboardResponse, MemberDashboardResponse
-│   │
-│   ├── repositories/               # All database queries; own DB commits; return ORM objects
-│   │   ├── user.py                 # CRUD + search + karma + dashboard counts
-│   │   ├── community.py            # CRUD + search + health score + dashboard counts
-│   │   ├── community_member.py     # Membership CRUD + role + weekly counts
-│   │   ├── post.py                 # CRUD + search + top posts + removed/author counts
-│   │   ├── comment.py              # CRUD + soft delete + threaded fetch + user counts
-│   │   ├── vote.py                 # Get/create/update/delete vote (session-level ops)
-│   │   ├── email_token.py          # Create/get/delete email tokens + expired cleanup
-│   │   ├── refresh_token.py        # Create/get/revoke refresh tokens + expired cleanup
-│   │   └── notification.py         # Create/fetch/mark-read notifications
-│   │
-│   ├── services/                   # Business logic, authorization, side-effects
-│   │   ├── user.py                 # User CRUD with uniqueness checks and password hashing
-│   │   ├── community.py            # Community lifecycle + membership management
-│   │   ├── post.py                 # Post creation (karma check, type detection, WS broadcast)
-│   │   ├── comment.py              # Comment creation (tree path, notifications, WS broadcasts)
-│   │   ├── vote.py                 # Vote casting (score update, karma update, WS broadcast)
-│   │   ├── email_token.py          # Email verification and password reset flows
-│   │   ├── token.py                # Refresh token issuance, rotation, revocation
-│   │   ├── search.py               # Multi-entity search routing
-│   │   ├── notification.py         # Notification persistence + real-time WS push
-│   │   ├── dashboard.py            # Admin/moderator/member dashboard data assembly
-│   │   └── community_health_service.py  # Health score calculation and persistence
-│   │
-│   ├── routers/                    # FastAPI route definitions; thin — delegate to services
-│   │   ├── auth.py                 # /auth/* — register, login, logout, token refresh, email flows
-│   │   ├── user.py                 # /users/* — profile, posts, communities
-│   │   ├── community.py            # /communities/* — CRUD, join, leave, members
-│   │   ├── post.py                 # /posts/* — CRUD, feed, comments view
-│   │   ├── comment.py              # /comments/* — CRUD
-│   │   ├── vote.py                 # /vote/ — cast vote
-│   │   ├── search.py               # /search/ — public search
-│   │   ├── notification.py         # /notifications/* — list, counts, mark read
-│   │   ├── dashboard.py            # /dashboard/* — admin, moderator, member views
-│   │   └── websocket.py            # /ws/* — post room, community room, notifications room
-│   │
-│   └── jobs/                       # APScheduler background tasks
-│       ├── scheduler.py            # Creates AsyncIOScheduler; start/stop hooks for lifespan
-│       ├── health_score_job.py     # Runs every 24h — recalculates community health scores
-│       ├── token_cleanup_job.py    # Runs every 24h — deletes expired email tokens
-│       └── refresh_token_cleanup_job.py  # Runs every 24h — deletes expired refresh tokens
-│
-├── tests/                          # pytest test suite (Phase 11)
-├── alembic.ini                     # Alembic config pointing to src/database.py
-├── pyproject.toml                  # Project metadata and dependencies (uv)
-└── .env                            # Environment variables (not committed)
-```
+### Key Frontend Features
+
+- Dark/light theme toggle
+- Infinite scroll on feeds (IntersectionObserver, 20 posts per page)
+- Debounced search (300ms)
+- Real-time notifications via WebSocket
+- @mention support in comments
+- Threaded comment display (4 levels deep)
+- Voting with instant optimistic UI feedback
+- Private community lock icon for non-members
+- Axios interceptor with auto-refresh on 401
 
 ---
 
 ## API Endpoints Reference
+
+All endpoints are accessed through the Gateway at `:8000/api/v1/`.
 
 ### Auth — `/auth`
 | Method | Path | Description |
@@ -264,10 +228,9 @@ reddit-clone/
 | POST | `/auth/login` | Login — returns access + refresh tokens |
 | POST | `/auth/logout` | Blacklist access token + revoke refresh token |
 | POST | `/auth/refresh` | Get new access token from refresh token |
-| GET | `/auth/me` | Get current user |
-| POST | `/auth/send-verification-email` | Send email verification link |
-| POST | `/auth/verify-email` | Verify email with token |
+| GET | `/auth/verify-email?token=` | Verify email |
 | POST | `/auth/forgot-password` | Send password reset email |
+| GET | `/auth/reset-password?token=` | Validate reset token |
 | POST | `/auth/reset-password` | Reset password with token |
 
 ### Users — `/users`
@@ -275,51 +238,70 @@ reddit-clone/
 |--------|------|-------------|
 | GET | `/users/me` | Get own profile |
 | PUT | `/users/me` | Update own profile |
-| GET | `/users/me/posts` | Get own posts |
-| GET | `/users/me/communities` | Get joined communities |
 | GET | `/users/{username}` | Get public profile |
 
 ### Communities — `/communities`
 | Method | Path | Description |
 |--------|------|-------------|
 | POST | `/communities/` | Create community |
-| GET | `/communities/` | List all communities |
+| GET | `/communities/` | List communities |
+| GET | `/communities/my-memberships` | Joined communities |
 | GET | `/communities/{slug}` | Get community by slug |
-| PUT | `/communities/{id}` | Update community (creator only) |
-| DELETE | `/communities/{id}` | Delete community (creator only) |
-| POST | `/communities/{id}/join` | Join community |
-| DELETE | `/communities/{id}/leave` | Leave community |
+| GET | `/communities/by-id/{id}` | Get by ID (internal) |
+| PUT | `/communities/{id}` | Update community (owner) |
+| DELETE | `/communities/{id}` | Delete community (owner) |
+| POST | `/communities/{id}/join` | Join / request to join (private) |
+| POST | `/communities/{id}/leave` | Leave community |
 | GET | `/communities/{id}/members` | List members |
+| PUT | `/communities/{id}/role` | Update member role (mod) |
+| POST | `/communities/{id}/remove-member` | Remove member (mod) |
+| POST | `/communities/{id}/ban` | Ban member (mod) |
+| POST | `/communities/{id}/unban` | Unban member (mod) |
+| GET | `/communities/{id}/ban-status` | Check ban status |
+| GET | `/communities/{id}/banned` | List banned members |
+| GET | `/communities/{id}/pending` | Pending join requests |
+| POST | `/communities/{id}/approve/{req_id}` | Approve join request |
+| POST | `/communities/{id}/reject/{req_id}` | Reject join request |
 
 ### Posts — `/posts`
 | Method | Path | Description |
 |--------|------|-------------|
-| POST | `/posts/` | Create post |
-| GET | `/posts/` | Global feed |
-| GET | `/posts/community/{id}` | Posts in a community |
-| GET | `/posts/author/{id}` | Posts by an author |
-| GET | `/posts/{id}` | Single post |
-| PUT | `/posts/{id}` | Update post |
-| DELETE | `/posts/{id}` | Delete post |
-| GET | `/posts/{id}/comments` | Threaded comments for a post |
+| POST | `/posts/` | Create post (text/link/media) |
+| GET | `/posts/{id}` | Get single post |
+| PUT | `/posts/{id}` | Update post (author) |
+| DELETE | `/posts/{id}` | Delete post (author) |
+| GET | `/posts/community/{id}?sort=hot\|new\|top` | Community posts (paginated) |
+| GET | `/posts/community/{id}/removed` | Removed posts (mod) |
+| GET | `/posts/community/{id}/stats` | Community post stats |
+| GET | `/posts/user/{id}` | User's posts |
+| POST | `/posts/{id}/remove` | Moderator remove |
+| POST | `/posts/{id}/restore` | Moderator restore |
+| GET | `/posts/tag/{tag_name}` | Posts by tag |
+| GET | `/posts/community/{id}/recent-tags` | Recent tags |
 
 ### Comments — `/comments`
 | Method | Path | Description |
 |--------|------|-------------|
-| POST | `/comments/` | Create comment or reply |
-| GET | `/comments/{id}` | Get single comment |
+| POST | `/comments/` | Create comment or reply (supports @mentions) |
+| GET | `/comments/post/{post_id}` | Threaded comments for a post |
+| GET | `/comments/user/{author_id}` | User's comments |
 | PUT | `/comments/{id}` | Edit comment |
 | DELETE | `/comments/{id}` | Soft-delete comment |
 
-### Votes — `/vote`
+### Votes — `/votes`
 | Method | Path | Description |
 |--------|------|-------------|
-| POST | `/vote/` | Cast / flip / remove vote on post or comment |
+| POST | `/votes/` | Cast / flip / undo vote on post or comment |
+
+### Feed — `/feed`
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/feed/?sort=hot\|new\|top&filter=all\|joined` | Personalized feed (infinite scroll) |
 
 ### Search — `/search`
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/search/?q=&type=all` | Search posts, communities, users (public) |
+| GET | `/search/?q=&type=all\|posts\|communities\|comments\|media\|people` | Full-text search (6 tabs) |
 
 ### Notifications — `/notifications`
 | Method | Path | Description |
@@ -329,119 +311,234 @@ reddit-clone/
 | PATCH | `/notifications/read-all` | Mark all as read |
 | PATCH | `/notifications/{id}/read` | Mark one as read |
 
-### Dashboards — `/dashboard`
-| Method | Path | Auth required |
-|--------|------|--------------|
-| GET | `/dashboard/admin` | `UserRole.ADMIN` |
-| GET | `/dashboard/moderator/{community_id}` | Community `MODERATOR` or `CREATOR` |
-| GET | `/dashboard/me` | Any logged-in user |
-
-### WebSockets — `/ws`
-| URL | Description |
-|-----|-------------|
-| `/ws/posts/{post_id}?token=` | Real-time comment and vote events for a post |
-| `/ws/communities/{community_id}?token=` | Real-time new posts and vote events for a community |
-| `/ws/notifications?token=` | Real-time personal notifications |
+### Dashboard — `/dashboard`
+| Method | Path | Auth |
+|--------|------|------|
+| GET | `/dashboard/admin` | Admin role |
+| GET | `/dashboard/moderator/{community_id}` | Moderator / owner |
+| GET | `/dashboard/me` | Any authenticated user |
 
 ---
 
-## Data Model Overview
+## Community Health Score
+
+Runs every 24 hours via APScheduler in the Community service:
 
 ```
-User ──────────────────────────────┐
- │                                  │
- │ creates                          │ votes on
- ▼                                  ▼
-Community ◄──── CommunityMember    Vote ──► Post
- │                   (role)               ──► Comment
- │ has
- ▼
-Post ◄──────────────────── Author (User)
- │
- ├── Comment (threaded via path/depth)
- │       └── Comment (reply)
- │
- └── Vote
+health_score = (post_frequency   × 0.30)
+             + (engagement        × 0.30)
+             + (member_count      × 0.20)
+             + (vote_positivity   × 0.10)
+             + (member_growth     × 0.10)
 
-User ──► EmailToken   (verification / password reset)
-User ──► RefreshToken (JWT rotation)
-User ──► Notification (recipient ← actor)
+Each signal = min(raw_value / max_reference, 1.0)
 ```
 
 ---
 
-## Security Features
+## Security
 
 | Feature | Implementation |
 |---------|---------------|
 | Password hashing | bcrypt via passlib |
-| Auth | JWT (HS256), 30-min access tokens |
-| Token refresh | Opaque refresh tokens (7-day) stored in DB |
-| Logout | Access token blacklisted in Redis by TTL; refresh token revoked in DB |
-| Rate limiting | 5 login attempts per IP per 15 min (Redis counter) |
-| SQL injection | Prevented by SQLAlchemy parameterized queries |
-| Private communities | Membership enforced at service layer before any data is returned |
-| Role-based access | `UserRole` (site) + `CommunityRole` (per-community) enforced in services |
+| Auth | JWT HS256 — 30-min access tokens, 30-day refresh tokens |
+| Logout | Access token blacklisted in Redis; refresh token revoked in DB |
+| Rate limiting | 5 login attempts per IP per 15 min (Redis) |
+| SQL injection | SQLAlchemy parameterized queries |
+| Private communities | Membership enforced at service layer + frontend lock icon |
+| Role-based access | Site-level (`UserRole`: admin/member) + per-community (`CommunityRole`: creator/moderator/member) |
+| Token blacklist | Redis-backed JWT revocation checked at Gateway |
+| Header injection | Gateway strips `Authorization` header — downstream never sees raw JWT |
+| Inter-service auth | Trusted headers on internal Docker network only |
 
 ---
 
-## Environment Variables (`.env`)
+## Project Structure
 
-```env
-DATABASE_URL=sqlite+aiosqlite:///./reddit.db
-SECRET_KEY=your-secret-key
-ALGORITHM=HS256
-ACCESS_TOKEN_EXPIRE_MINUTES=30
-
-SMTP_HOST=smtp.mailtrap.io
-SMTP_PORT=587
-SMTP_USER=your-mailtrap-user
-SMTP_PASSWORD=your-mailtrap-password
-
-REDIS_URL=redis://localhost:6379
+```
+reddit-clone/
+├── docker-compose.yml              # All infrastructure + all 6 services
+├── setup.ps1                       # Windows setup script (infra + migrations + services)
+├── Dockerfile                      # Monolith container (SQLite version)
+├── pyproject.toml                  # Monolith dependencies
+│
+├── src/                            # Monolith (original — SQLite, single-process)
+│   ├── main.py                     # FastAPI app, 10 routers, APScheduler lifespan
+│   ├── database.py                 # Async SQLAlchemy + SQLite (aiosqlite)
+│   ├── core/                       # Config, security, Redis, rate limiter, enums, WebSocket manager
+│   ├── models/                     # 9 models (User, Post, Comment, Vote, Community, etc.)
+│   ├── repositories/               # Data access layer (9 repos)
+│   ├── services/                   # Business logic (12 services)
+│   ├── schemas/                    # Pydantic DTOs (10 schema files)
+│   ├── routers/                    # HTTP endpoints (10 routers)
+│   └── jobs/                       # APScheduler background jobs (health score, token cleanup)
+│
+├── services/
+│   ├── gateway/                    # API Gateway (port 8000)
+│   │   └── src/
+│   │       ├── main.py             # Route table + WebSocket proxy
+│   │       ├── proxy.py            # HTTP/WS proxy with JWT validation + header injection
+│   │       ├── config.py           # Service URLs
+│   │       └── redis.py            # Token blacklist check
+│   │
+│   ├── auth/                       # Auth Service (port 8001)
+│   │   ├── src/
+│   │   │   ├── models/             # User, RefreshToken, EmailToken
+│   │   │   ├── routers/v1/         # Auth endpoints
+│   │   │   ├── services/           # Auth logic, email sending
+│   │   │   ├── repositories/       # DB queries
+│   │   │   ├── schemas/            # Pydantic DTOs
+│   │   │   └── core/               # Config, security, redis, rate limiter, rabbitmq
+│   │   ├── alembic/                # Migrations (asyncpg)
+│   │   ├── tests/                  # 90 tests, 82% coverage
+│   │   └── Dockerfile
+│   │
+│   ├── user/                       # User Service (port 8002)
+│   │   ├── src/                    # UserProfile model, karma tracking
+│   │   ├── tests/                  # 37 tests, 80% coverage
+│   │   └── Dockerfile
+│   │
+│   ├── community/                  # Community Service (port 8003)
+│   │   ├── src/
+│   │   │   ├── models/             # Community, CommunityMember, CommunityBan
+│   │   │   ├── services/           # Membership, health scoring
+│   │   │   └── core/consumer.py    # RabbitMQ: post.created, user.updated
+│   │   ├── tests/                  # 142 tests, 85% coverage
+│   │   └── Dockerfile
+│   │
+│   ├── content/                    # Content Service (port 8004)
+│   │   ├── src/
+│   │   │   ├── models/             # Post, Comment, Vote, Tag
+│   │   │   ├── services/           # Post, comment, vote logic
+│   │   │   └── core/               # community_client (HTTP cross-service), rabbitmq publisher
+│   │   ├── tests/                  # 152 tests, 80% coverage
+│   │   └── Dockerfile
+│   │
+│   └── platform/                   # Platform Service (port 8005)
+│       ├── src/
+│       │   ├── models/             # Notification, *Search (4), *Stats (2)
+│       │   ├── consumers/          # 15 RabbitMQ event handlers (7 consumer files)
+│       │   ├── routers/            # Search, notifications, dashboard, websocket
+│       │   └── core/               # ConnectionManager (4 WS room types), redis
+│       ├── tests/                  # 123 tests, 84% coverage
+│       └── Dockerfile
+│
+├── frontend/                       # React SPA
+│   ├── src/
+│   │   ├── app/                    # Router, layout, providers
+│   │   ├── features/               # Feature modules (auth, feed, post, community, ...)
+│   │   │   └── {feature}/
+│   │   │       ├── components/     # Feature-specific UI components
+│   │   │       ├── hooks/          # Feature-specific hooks
+│   │   │       ├── schemas/        # Zod validation schemas
+│   │   │       └── services/       # API call functions
+│   │   ├── components/             # Shared components (Navbar, Sidebar, ThemeToggle, shadcn/ui)
+│   │   ├── store/                  # Zustand stores (auth, feed, community, notifications, ui)
+│   │   ├── hooks/                  # Global hooks (useWebSocket)
+│   │   ├── lib/                    # Axios client, Cloudinary, utils
+│   │   └── types/                  # TypeScript types
+│   ├── package.json
+│   └── vite.config.ts
+│
+└── docs/
+    ├── ARCHITECTURE.md             # Detailed architecture reference
+    ├── CONCEPTS.md                 # Technical concepts explained
+    ├── SPRINT_PLAN.md              # Development phases & progress
+    └── WHAT_WAS_DONE.md            # Running changelog
 ```
 
 ---
 
 ## Running Locally
 
+### Prerequisites
+
+- Docker & Docker Compose
+- Node.js 20+
+- Python 3.13+
+- [uv](https://docs.astral.sh/uv/) package manager
+
+### Quick Start (Docker Compose)
+
 ```bash
-# Install dependencies
-uv sync
+# Start everything — infrastructure + all 6 microservices
+docker compose up -d
 
-# Activate virtual environment
-.venv\Scripts\activate        # Windows
-source .venv/bin/activate      # Linux/macOS
-
-# Start Redis (Docker)
-docker run -d --name reddit-redis -p 6379:6379 redis:latest
-
-# Run migrations
-python -m alembic upgrade head
-
-# Start server
-uvicorn src.main:app --reload
-
-# Promote a user to admin
-python scripts/make_admin.py <username>
+# Verify all containers are running
+docker compose ps
 ```
 
-Swagger UI available at: `http://localhost:8000/docs`
+This starts PostgreSQL, Redis, RabbitMQ, plus all 6 services (gateway, auth, user, community, content, platform). Database initialization is handled by `scripts/init-db.sh` mounted into the PostgreSQL container.
+
+### Using the setup script (Windows — local dev)
+
+```powershell
+# Full setup: start infra, install deps, run migrations, start services
+.\setup.ps1 -StartServices
+
+# Setup only (infra + migrations, no services)
+.\setup.ps1
+
+# Stop services only
+.\setup.ps1 -Stop
+
+# Stop everything (services + Docker infra)
+.\setup.ps1 -StopAll
+```
+
+### Frontend
+
+```bash
+cd frontend
+npm install
+npm run dev          # http://localhost:5173
+```
+
+### Service URLs
+
+| Service | URL |
+|---------|-----|
+| Gateway (API) | http://localhost:8000 |
+| Frontend | http://localhost:5173 |
+| RabbitMQ UI | http://localhost:15672 (guest/guest) |
+| Auth Docs | http://localhost:8001/docs |
+| User Docs | http://localhost:8002/docs |
+| Community Docs | http://localhost:8003/docs |
+| Content Docs | http://localhost:8004/docs |
+| Platform Docs | http://localhost:8005/docs |
 
 ---
 
-## Phase Completion
+## Testing
 
-| Phase | Feature | Status |
-|-------|---------|--------|
-| 1 | Foundation — project structure, async DB, User model, JWT auth | ✅ |
-| 2 | Communities, Posts, Comments, Votes, Memberships, Email Tokens | ✅ |
-| 3 | Email verification, password reset | ✅ |
-| 4 | WebSockets — real-time comments, votes, community feeds | ✅ |
-| 5 | Background jobs — community health score, token cleanup | ✅ |
-| 6 | Redis — refresh tokens, token blacklist, login rate limiting | ✅ |
-| 7 | Search — posts, communities, users | ✅ |
-| 8 | Notifications — DB persistence + real-time WebSocket push | ✅ |
-| 9 | Dashboards — admin, moderator, member | ✅ |
-| 10 | Docker + PostgreSQL swap | ⏳ |
-| 11 | Testing — pytest + httpx | ⏳ |
+Each service has its own test suite using `pytest` with `AsyncMock`/`MagicMock` (pure unit tests):
+
+```bash
+cd services/auth
+uv run pytest tests/ --cov=src --cov-report=term-missing
+```
+
+| Service | Tests | Coverage | Test Files |
+|---------|-------|----------|------------|
+| Auth | 90 | 82% | 6 (repos, routers, schemas, services, utils, conftest) |
+| User | 37 | 80% | 6 |
+| Community | 142 | 85% | 7 (+consumer, +health) |
+| Content | 152 | 80% | 6 |
+| Platform | 123 | 84% | 7 (+consumers, +utils) |
+| **Total** | **544** | **80%+** | **32** |
+
+---
+
+## Key Design Decisions
+
+| Decision | Rationale |
+|----------|-----------|
+| PostgreSQL per service | Independence — each service can migrate/scale independently |
+| RabbitMQ topic exchange | Loose coupling — publishers don't know consumers |
+| Choreography saga | No central orchestrator — each service reacts to events |
+| JWT carries global role | Gateway decodes once, services read `X-User-Role` header |
+| FastAPI API Gateway | Pure Python — no external dependencies (Kong, Nginx) |
+| SQL atomic vote scoring | `vote_score = vote_score + delta` prevents race conditions |
+| WS vote broadcasts include `voter_id` | Prevents double-counting on the voter's client |
+| Platform as event sink | Owns search, notifications, dashboards — zero cross-service calls at query time |
+| Redis event deduplication | `platform:processed:{event_id}` ensures idempotent consumers |

@@ -47,11 +47,14 @@ export function SearchPage() {
       return
     }
     setIsLoading(true)
-    api
-      .get("/search/", { params: { q: query, type: activeTab } })
-      .then(({ data }) => setResults(data))
-      .catch(() => setResults(null))
-      .finally(() => setIsLoading(false))
+    const timer = setTimeout(() => {
+      api
+        .get("/search/", { params: { q: query, type: activeTab } })
+        .then(({ data }) => setResults(data))
+        .catch(() => setResults(null))
+        .finally(() => setIsLoading(false))
+    }, 300)
+    return () => clearTimeout(timer)
   }, [query, activeTab])
 
   const totalResults =

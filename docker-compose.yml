@@ -58,8 +58,8 @@ services:
       REFRESH_TOKEN_EXPIRE_DAYS: "30"
       SMTP_HOST: smtp.gmail.com
       SMTP_PORT: "587"
-      SMTP_USER: ${SMTP_USER:-noreply@example.com}
-      SMTP_PASSWORD: ${SMTP_PASSWORD:-changeme}
+      SMTP_USER: ${SMTP_USER:-bharath26u@gmail.com}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-hiqispytfeaewrsh}
       RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
       REDIS_URL: redis://redis:6379
     depends_on:

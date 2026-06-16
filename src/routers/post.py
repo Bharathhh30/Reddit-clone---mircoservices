@@ -24,8 +24,8 @@ async def get_all_posts(service: post_service_dependency, skip: int = 0, limit: 
     return await service.get_all(skip, limit)
 
 @router.get("/community/{community_id}", response_model=List[PostResponse], status_code=200)
-async def get_community_posts(service: post_service_dependency, community_id: str, skip: int = 0, limit: int = 20):
-    return await service.get_by_community(community_id, skip, limit)
+async def get_community_posts(service: post_service_dependency, community_id: str, skip: int = 0, limit: int = 20, sort: str = "hot"):
+    return await service.get_by_community(community_id, skip, limit, sort)
 
 @router.get("/author/{author_id}", response_model=List[PostResponse], status_code=200)
 async def get_author_posts(service: post_service_dependency, author_id: str, skip: int = 0, limit: int = 20):

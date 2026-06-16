@@ -33,8 +33,15 @@ class PostRepository:
         result = await self.db.execute(select(Post).where(Post.id == post_id))
         return result.scalar_one_or_none()
 
-    async def get_by_community(self, community_id: str, skip:int = 0, limit: int = 20) -> List[Post]:
-        result = await self.db.execute(select(Post).where(Post.community_id == community_id).offset(skip).limit(limit))
+    async def get_by_community(self, community_id: str, skip: int = 0, limit: int = 20, sort: str = "hot") -> List[Post]:
+        query = select(Post).where(Post.community_id == community_id)
+        if sort == "new":
+            query = query.order_by(Post.created_at.desc())
+        elif sort == "top":
+            query = query.order_by(Post.vote_score.desc(), Post.created_at.desc())
+        else:
+            query = query.order_by(Post.vote_score.desc(), Post.created_at.desc())
+        result = await self.db.execute(query.offset(skip).limit(limit))
         return result.scalars().all()
 
     async def get_by_author(self, author_id: str, skip: int = 0, limit: int = 20) -> List[Post]:

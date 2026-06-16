@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useState, useRef, useCallback } from "react"
 import { useParams, Link } from "react-router-dom"
 import { useCommunityStore } from "@/store/communityStore"
 import { useFeedStore, type FeedSort } from "@/store/feedStore"
@@ -12,7 +12,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { Users, Calendar, Shield, AlertTriangle, Clock, TrendingUp, ShieldAlert, RotateCcw, Activity, Lock } from "lucide-react"
+import { Users, Calendar, Shield, AlertTriangle, Clock, TrendingUp, ShieldAlert, RotateCcw, Activity, Lock, Loader2 } from "lucide-react"
 import api from "@/lib/axios"
 import type { Post } from "@/types"
 import { CommunitySettings } from "./CommunitySettings"
@@ -48,7 +48,7 @@ function getHealthInfo(score: number | null): { label: string; color: string; bg
 export function CommunityPage() {
   const { slug } = useParams<{ slug: string }>()
   const { current: community, isCurrentLoading: communityLoading, isMember, isPending, isBanned, isRemoved, myRole, members, fetchBySlug, checkMembership, fetchMembers } = useCommunityStore()
-  const { posts, isLoading: postsLoading, fetchCommunityPosts } = useFeedStore()
+  const { posts, isLoading: postsLoading, isLoadingMore, hasMore, fetchCommunityPosts, loadMoreCommunityPosts } = useFeedStore()
   const { user, isAuthenticated } = useAuthStore()
   const joinCommunity = useCommunityStore((s) => s.joinCommunity)
   const leaveCommunity = useCommunityStore((s) => s.leaveCommunity)
@@ -58,6 +58,25 @@ export function CommunityPage() {
   const [showRemoved, setShowRemoved] = useState(false)
   const [removedPosts, setRemovedPosts] = useState<Post[]>([])
   const [removedLoading, setRemovedLoading] = useState(false)
+
+  const sentinelRef = useRef<HTMLDivElement>(null)
+
+  const handleLoadMore = useCallback(() => {
+    if (community?.id) loadMoreCommunityPosts(community.id, communitySort)
+  }, [community?.id, communitySort, loadMoreCommunityPosts])
+
+  useEffect(() => {
+    const el = sentinelRef.current
+    if (!el) return
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0].isIntersecting) handleLoadMore()
+      },
+      { threshold: 0.1 },
+    )
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [handleLoadMore])
 
   const SORT_OPTIONS: { value: FeedSort; label: string; icon: React.ReactNode }[] = [
     { value: "new", label: "New", icon: <Clock className="h-4 w-4" /> },
@@ -441,6 +460,20 @@ export function CommunityPage() {
               onRemove={isMod ? handleRemovePost : undefined}
             />
           ))}
+
+          {hasMore && (
+            <div ref={sentinelRef} className="flex justify-center py-4">
+              {isLoadingMore && (
+                <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+              )}
+            </div>
+          )}
+
+          {!hasMore && posts.length > 0 && (
+            <p className="py-4 text-center text-sm text-muted-foreground">
+              You've reached the end
+            </p>
+          )}
         </div>
       )}
         </>

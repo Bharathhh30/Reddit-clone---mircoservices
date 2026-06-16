@@ -21,6 +21,7 @@ type FeedState = {
   fetchFeed: () => Promise<void>
   loadMore: () => Promise<void>
   fetchCommunityPosts: (communityId: string, sort?: FeedSort) => Promise<void>
+  loadMoreCommunityPosts: (communityId: string, sort?: FeedSort) => Promise<void>
   removePost: (postId: string) => void
   updateAuthorAvatar: (authorId: string, avatarUrl: string | null) => void
   setNewPostsAvailable: (v: boolean) => void
@@ -79,14 +80,33 @@ export const useFeedStore = create<FeedState>((set, get) => ({
 
   fetchCommunityPosts: async (communityId, sort) => {
     const s = sort ?? get().sort
-    set({ isLoading: true })
+    set({ isLoading: true, offset: 0, hasMore: true })
     try {
       const { data } = await api.get(`/posts/community/${communityId}`, {
-        params: { sort: s },
+        params: { sort: s, limit: PAGE_SIZE, skip: 0 },
       })
-      set({ posts: data })
+      set({ posts: data, offset: data.length, hasMore: data.length >= PAGE_SIZE })
     } finally {
       set({ isLoading: false })
+    }
+  },
+
+  loadMoreCommunityPosts: async (communityId, sort) => {
+    const { offset, hasMore, isLoadingMore } = get()
+    if (!hasMore || isLoadingMore) return
+    const s = sort ?? get().sort
+    set({ isLoadingMore: true })
+    try {
+      const { data } = await api.get(`/posts/community/${communityId}`, {
+        params: { sort: s, limit: PAGE_SIZE, skip: offset },
+      })
+      set((prev) => ({
+        posts: [...prev.posts, ...data],
+        offset: prev.offset + data.length,
+        hasMore: data.length >= PAGE_SIZE,
+      }))
+    } finally {
+      set({ isLoadingMore: false })
     }
   },
 

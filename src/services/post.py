@@ -73,11 +73,13 @@ class PostService:
         
         return post
 
-    async def get_by_community(self, community_id: str, skip: int, limit: int) -> List[Post]:
+    async def get_by_community(self, community_id: str, skip: int, limit: int, sort: str = "hot") -> List[Post]:
         community_check = await self.community_repo.get_by_id(community_id)
         if not community_check:
             raise HTTPException(status_code=404, detail="community not found")
-        community = await self.post_repo.get_by_community(community_id, skip, limit)
+        if sort not in ("hot", "new", "top"):
+            sort = "hot"
+        community = await self.post_repo.get_by_community(community_id, skip, limit, sort)
         return community
 
     async def get_by_author(self, author_id: str, skip: int, limit: int) -> List[Post]:

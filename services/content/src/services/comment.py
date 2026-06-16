@@ -171,6 +171,8 @@ class CommentService:
         comments = await self.comment_repo.list_by_author(author_id, limit, offset)
         return [CommentResponse.model_validate(c) for c in comments]
 
+
+
     async def update_comment(
         self, comment_id: uuid.UUID, data: CommentUpdate, user_id: uuid.UUID
     ) -> CommentResponse:
@@ -190,6 +192,10 @@ class CommentService:
         resp = CommentResponse.model_validate(comment)
         resp.replies = []
         return resp
+
+
+
+
 
     async def delete_comment(
         self, comment_id: uuid.UUID, user_id: uuid.UUID
